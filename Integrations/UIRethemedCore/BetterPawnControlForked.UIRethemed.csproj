@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- BPC's preset row in the [LFS] UI Rethemed - Core look. RimWorld 1.7 only: LoadFolders.xml loads
+       v1.7/Mods/UIRethemedCore only while Core is active. It references nothing of BPC's own assembly;
+       BPC finds CoreLook by name (Source/Helpers/PresetLook.cs). -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>BetterPawnControlForked.UIRethemed</AssemblyName>
+    <RootNamespace>BetterPawnControlForked.UIRethemed</RootNamespace>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <NoStdLib>true</NoStdLib>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RimWorldPath Condition="'$(RimWorldPath)' == ''">E:\Steam\steamapps\common\RimWorld</RimWorldPath>
+    <WorkshopPath Condition="'$(WorkshopPath)' == ''">$(RimWorldPath)\..\..\workshop\content\294100</WorkshopPath>
+    <OutputPath>..\..\v1.7\Mods\UIRethemedCore\Assemblies\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(RimWorldPath)\System.*.dll;$(RimWorldPath)\mscorlib.dll;$(RimWorldPath)\netstandard.dll;$(RimWorldPath)\Assembly-CSharp.dll;$(RimWorldPath)\UnityStubs.dll;$(RimWorldPath)\Waylith.UnityCompat.dll;$(RimWorldPath)\Waylith.dll;$(RimWorldPath)\Brutal.Core.Numerics.dll;$(RimWorldPath)\Brutal.Core.Common.dll" Exclude="$(RimWorldPath)\System.IO.Compression.Native.dll">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UIRethemedCore">
+      <HintPath>$(WorkshopPath)\3832843406\Versions\1.7\Assemblies\UIRethemedCore.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

@@ -15,8 +15,8 @@ Expected result:
 - Release build: zero warnings and zero errors
 - Core tests: all pass
 - Package: `artifacts/BetterPawnControlForked-2.10.0.zip`
-- ZIP roots: `About`, `Common`, `v1.6`, and `LoadFolders.xml`
-- Assemblies: only `v1.6/Assemblies/BetterPawnControlForked.dll`
+- ZIP roots: `About`, `Common`, `v1.6`, `v1.7`, and `LoadFolders.xml`
+- Assemblies: only `v1.6/Assemblies/BetterPawnControlForked.dll` and `v1.7/Mods/UIRethemedCore/Assemblies/BetterPawnControlForked.UIRethemed.dll`
 
 Observed on 2026-08-28:
 
@@ -192,6 +192,19 @@ Still not covered by any batch: a save from 2.9.1 or earlier, [LFS] UI Rethemed 
 - [x] With WorkRoles, switch Work presets a few times and confirm WorkRoles' "manages priorities" notice does not name Better Pawn Control Forked. (`wr.notice-not-bpc`, after closing the notices the fixture triggers; not yet seen in the player's own game.)
 - [x] Save and reload with a Work preset where a pawn has no WorkRoles roles; switching to it still un-manages the pawn.
 - [ ] With [LFS] UI Rethemed - Work timed priorities, note that its 250-tick reapply overrides preset priorities for pawns with a timed schedule.
+
+## UI Rethemed - Core look (unreleased, RimWorld 1.7)
+
+With [LFS] UI Rethemed - Core active, LoadFolders.xml loads `v1.7/Mods/UIRethemedCore`, and the preset row and menu on every tab, the Manage Policies window (title bar, headings, text, buttons and menus) and the Rename window draw with Core. `lfs.ready` checks that BPC bound the add-on (`bpcThemedLook`). `UiClick` presses the themed text and icon buttons and chooses from Core's `ChoiceMenu` as well as the vanilla ones. `lfs.screenshots` includes the open preset menu, `ui.delete-button` notes a screenshot of Manage Policies, and `ui.rename-window` renames a preset through the Rename window's OK button and notes a screenshot of it. Mod set `core` is Harmony, Core and BPC.
+
+Observed 2026-12-08, RimWorld 1.7, seed 1, Core 1.29.1:
+
+- `bpc-ui` with `core`: 8 of 8. The preset clicks went through the themed button and `ChoiceMenu` on the vanilla tabs, `ui.delete-button` pressed the themed delete icon in Manage Policies, and `ui.rename-window` pressed the themed OK button (run `20261208-072556-bpc-ui-s1-068a564f`).
+- `bpc-ui` with `default` (no Core): 8 of 8 (run `20261208-072626-bpc-ui-s1-a2ce1740`).
+- `bpc-lfs` with `lfs`: 7 of 7; the screenshots show the themed row in each LFS strip and the preset menu opening above its button (run `20261208-072642-bpc-lfs-s1-4578afc1`).
+- No startup errors named the mod in any run. The previous installation was backed up to `.scratch/devtests-2026-12-08/previous-runtime.zip`.
+
+Not covered: Core turning the drawing off after an exception (the fallback to the vanilla controls); the Mechs, Weapons Tab Reborn and Misc. Robots rows in the themed look; the defaults and emergency menus in Manage Policies, which no case opens; Enter in the themed Rename window. BPC leaves the emergency toggle in the play-settings row to [LFS] UI Rethemed - Main Bar, which patches `WidgetRow.ButtonIcon` and draws that row's icons itself. That was read from Main Bar's code; no mod set includes Main Bar.
 
 ## Profiling matrix
 

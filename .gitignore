@@ -69,3 +69,5 @@ Temporary Items
 
 # Developer test output
 work/
+/Integrations/UIRethemedCore/bin/
+/Integrations/UIRethemedCore/obj/

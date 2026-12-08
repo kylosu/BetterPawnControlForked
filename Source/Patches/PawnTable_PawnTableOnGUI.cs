@@ -147,7 +147,20 @@ namespace BetterPawnControlForked.Patches
             DrawBPCButtons_RobotsTab(position, 5f, __instance.Size.y + 15f, robots);
         }
 
-        private static void DrawBPCButtons_AssignTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists)
+        /// <summary>What one tab's preset row shows and does; copy and paste are left null on tabs without them.</summary>
+        private sealed class PresetRow
+        {
+            public string captionKey;
+            public string activeLabel;
+            public System.Action openMenu;
+            public System.Action copy;
+            public string copyTipKey = "BPC.Copy";
+            public bool showPaste;
+            public System.Action paste;
+            public string pasteTipKey = "BPC.Paste";
+        }
+
+        private static void DrawPresetRow(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, PresetRow row)
         {
             Rect pos = new Rect(position.x + X_ExtraSpace, position.y + Y_ExtraSpace, 600f, 65f);
             float offSetX = 0f;
@@ -160,23 +173,52 @@ namespace BetterPawnControlForked.Patches
 
             GUI.BeginGroup(pos);
 
-            Text.Font = GameFont.Tiny;
-            Text.Anchor = TextAnchor.LowerCenter;
             Rect rect1 = new Rect(offSetX, offSetY, 165f, Mathf.Round(pos.height / 3f));
-            Widgets.Label(rect1, "BPC.CurrentAssignPolicy".Translate());
+            PresetLook.Caption(rect1, row.captionKey.Translate());
 
             Text.Font = GameFont.Small;
             Text.Anchor = TextAnchor.UpperLeft;
             Rect rect2 = new Rect(offSetX, Mathf.Round(pos.height / 4f) - 4f, rect1.width, Mathf.Round(pos.height / 4f) + 4f);
 
-            if (Widgets.ButtonText(rect2, AssignManager.GetActivePolicy().label, true, false, true))
+            if (PresetLook.TextButton(rect2, row.activeLabel))
             {
-                AssignManager.SaveCurrentState(colonists);
-                OpenAssignPolicySelectMenu(AssignManager.links, colonists);
+                PresetLook.AnchorNextMenu(rect2);
+                row.openMenu();
             }
 
             offSetX += rect1.width;
             Rect rect3 = new Rect(offSetX, 0f, 20f, Mathf.Round(pos.height / 2f));
+            if (PresetLook.Themed)
+            {
+                // The themed buttons are square: one 24px slot per icon, beside the preset button.
+                offSetX += 4f;
+                if (PresetLook.IconButton(new Rect(offSetX, rect2.y, 24f, 24f), PresetLook.SettingsIcon, Resources.Textures.Settings, "BPC.Settings".Translate()))
+                {
+                    Find.WindowStack.Add(new Dialog_ManagePolicies(Find.CurrentMap));
+                }
+
+                if (row.copy != null)
+                {
+                    offSetX += 28f;
+                    if (PresetLook.IconButton(new Rect(offSetX, rect2.y, 24f, 24f), PresetLook.CopyIcon, Resources.Textures.Copy, row.copyTipKey.Translate()))
+                    {
+                        row.copy();
+                    }
+                }
+
+                if (row.copy != null && row.showPaste)
+                {
+                    offSetX += 28f;
+                    if (PresetLook.IconButton(new Rect(offSetX, rect2.y, 24f, 24f), PresetLook.PasteIcon, Resources.Textures.Paste, row.pasteTipKey.Translate()))
+                    {
+                        row.paste();
+                    }
+                }
+
+                GUI.EndGroup();
+                return;
+            }
+
             if (Widgets.ButtonText(rect3, "", true, false, true))
             {
                 Find.WindowStack.Add(new Dialog_ManagePolicies(Find.CurrentMap));
@@ -185,496 +227,233 @@ namespace BetterPawnControlForked.Patches
             GUI.DrawTexture(rect4, Resources.Textures.Settings);
             TooltipHandler.TipRegion(rect4, "BPC.Settings".Translate());
 
-            offSetX += rect3.width;
-            Rect rect5 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
-            if (Widgets.ButtonImage(rect5, Resources.Textures.Copy))
-            {
-                AssignManager.CopyToClipboard();
-                SoundDefOf.Tick_High.PlayOneShotOnCamera(null);
-                AssignManager.showPaste = true;
-            }
-            TooltipHandler.TipRegion(rect5, "BPC.Copy".Translate());
-
-            if (AssignManager.showPaste)
+            if (row.copy != null)
             {
                 offSetX += rect3.width;
-                Rect rect6 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
-                if (Widgets.ButtonImage(rect6, Resources.Textures.Paste))
+                Rect rect5 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
+                if (Widgets.ButtonImage(rect5, Resources.Textures.Copy))
                 {
-                    AssignManager.PasteToActivePolicy();
-                    SoundDefOf.Tick_Low.PlayOneShotOnCamera(null);
+                    row.copy();
                 }
-                TooltipHandler.TipRegion(rect6, "BPC.Paste".Translate());
+                TooltipHandler.TipRegion(rect5, row.copyTipKey.Translate());
+
+                if (row.showPaste)
+                {
+                    offSetX += rect3.width;
+                    Rect rect6 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
+                    if (Widgets.ButtonImage(rect6, Resources.Textures.Paste))
+                    {
+                        row.paste();
+                    }
+                    TooltipHandler.TipRegion(rect6, row.pasteTipKey.Translate());
+                }
             }
 
             GUI.EndGroup();
+        }
+
+
+        private static System.Action CopyAction(System.Action copy, System.Action showPaste) => () =>
+        {
+            copy();
+            SoundDefOf.Tick_High.PlayOneShotOnCamera(null);
+            showPaste();
+        };
+
+        private static System.Action PasteAction(System.Action paste) => () =>
+        {
+            paste();
+            SoundDefOf.Tick_Low.PlayOneShotOnCamera(null);
+        };
+
+        private static void DrawBPCButtons_AssignTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists)
+        {
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
+            {
+                captionKey = "BPC.CurrentAssignPolicy",
+                activeLabel = AssignManager.GetActivePolicy().label,
+                openMenu = () =>
+                {
+                    AssignManager.SaveCurrentState(colonists);
+                    OpenAssignPolicySelectMenu(AssignManager.links, colonists);
+                },
+                copy = CopyAction(AssignManager.CopyToClipboard, () => AssignManager.showPaste = true),
+                showPaste = AssignManager.showPaste,
+                paste = PasteAction(AssignManager.PasteToActivePolicy),
+            });
         }
 
         private static void OpenAssignPolicySelectMenu(List<AssignLink> links, List<Pawn> pawns)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (Policy assignPolicy in AssignManager.policies)
-            {
-                list.Add(
-                    new FloatMenuOption(assignPolicy.label,
-                        delegate
-                        {
-                            AssignManager.LoadState(links, pawns, assignPolicy);
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
-            }
-            AddFollowDefaultOption(list, AssignManager.GetActivePolicy(), AssignManager.DefaultPreset,
-                () => AssignManager.ResetActivePresetToDefault(pawns));
-            Find.WindowStack.Add(new FloatMenu(list));
+            OpenPresetMenu("BPC.CurrentAssignPolicy", AssignManager.policies, AssignManager.GetActivePolicy(),
+                policy => AssignManager.LoadState(links, pawns, policy),
+                AssignManager.DefaultPreset, () => AssignManager.ResetActivePresetToDefault(pawns));
         }
 
-        /// <summary>Offers to make every setting of the active non-default preset follow the default preset again.</summary>
-        private static void AddFollowDefaultOption(List<FloatMenuOption> list, Policy active, Policy defaultPreset, System.Action reset)
+        /// <summary>
+        /// The preset menu: every preset, the active one lit, then, on tabs whose presets follow a default,
+        /// an entry that makes every setting of the active non-default preset follow the default preset again.
+        /// </summary>
+        private static void OpenPresetMenu(string titleKey, List<Policy> policies, Policy active, System.Action<Policy> load,
+            Policy defaultPreset = null, System.Action resetToDefault = null)
         {
-            if (active == null || defaultPreset == null || active.id == defaultPreset.id)
+            var labels = new List<string>();
+            var lit = new List<bool>();
+            var picks = new List<System.Action>();
+
+            foreach (Policy policy in policies)
             {
-                return;
+                Policy picked = policy;
+                labels.Add(picked.label);
+                lit.Add(active != null && active.id == picked.id);
+                picks.Add(() => load(picked));
             }
 
-            list.Add(new FloatMenuOption("BPC.FollowDefaultPreset".Translate(active.label, defaultPreset.label), () => reset()));
+            if (resetToDefault != null && active != null && defaultPreset != null && active.id != defaultPreset.id)
+            {
+                labels.Add("BPC.FollowDefaultPreset".Translate(active.label, defaultPreset.label));
+                lit.Add(false);
+                picks.Add(resetToDefault);
+            }
+
+            PresetLook.Menu(titleKey.Translate(), labels, lit, picks);
         }
 
         private static void DrawBPCButtons_ScheduleTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists)
         {
-
-            Rect pos = new Rect(position.x + X_ExtraSpace, position.y + Y_ExtraSpace, 600f, 65f);
-            float offSetX = 0f;
-            float offSetY = -8f;
-
-            if (Verse.Prefs.DisableTinyText)
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
             {
-                offSetY = -6f;
-            }
-
-            GUI.BeginGroup(pos);
-
-            Text.Font = GameFont.Tiny;
-            Text.Anchor = TextAnchor.LowerCenter;
-            Rect rect1 = new Rect(offSetX, offSetY, 165f, Mathf.Round(pos.height / 3f));
-            Widgets.Label(rect1, "BPC.CurrentRestrictPolicy".Translate());
-
-            Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.UpperLeft;
-            Rect rect2 = new Rect(offSetX, Mathf.Round(pos.height / 4f) - 4f, rect1.width, Mathf.Round(pos.height / 4f) + 4f);
-
-            if (Widgets.ButtonText(rect2, ScheduleManager.GetActivePolicy().label, true, false, true))
-            {
-                ScheduleManager.SaveCurrentState(colonists);
-                OpenSchedulePolicySelectMenu(ScheduleManager.links, colonists);
-            }
-            offSetX += rect1.width;
-            Rect rect3 = new Rect(offSetX, 0f, 20f, Mathf.Round(pos.height / 2f));
-            if (Widgets.ButtonText(rect3, "", true, false, true))
-            {
-                Find.WindowStack.Add(new Dialog_ManagePolicies(Find.CurrentMap));
-            }
-            Rect rect4 = new Rect(offSetX + 4f, rect3.height / 4f, 14f, 14f);
-            GUI.DrawTexture(rect4, Resources.Textures.Settings);
-            TooltipHandler.TipRegion(rect4, "BPC.Settings".Translate());
-
-            offSetX += rect3.width;
-            Rect rect5 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
-            if (Widgets.ButtonImage(rect5, Resources.Textures.Copy))
-            {
-                ScheduleManager.CopyToClipboard();
-                SoundDefOf.Tick_High.PlayOneShotOnCamera(null);
-                ScheduleManager.showPaste = true;
-            }
-            TooltipHandler.TipRegion(rect5, "BPC.CopySchedule".Translate());
-
-            if (ScheduleManager.showPaste)
-            {
-                offSetX += rect3.width;
-                Rect rect6 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
-                if (Widgets.ButtonImage(rect6, Resources.Textures.Paste))
+                captionKey = "BPC.CurrentRestrictPolicy",
+                activeLabel = ScheduleManager.GetActivePolicy().label,
+                openMenu = () =>
                 {
-                    ScheduleManager.PasteToActivePolicy();
-                    SoundDefOf.Tick_Low.PlayOneShotOnCamera(null);
-                }
-                TooltipHandler.TipRegion(rect6, "BPC.PasteSchedule".Translate());
-            }
-            GUI.EndGroup();
+                    ScheduleManager.SaveCurrentState(colonists);
+                    OpenSchedulePolicySelectMenu(ScheduleManager.links, colonists);
+                },
+                copy = CopyAction(ScheduleManager.CopyToClipboard, () => ScheduleManager.showPaste = true),
+                copyTipKey = "BPC.CopySchedule",
+                showPaste = ScheduleManager.showPaste,
+                paste = PasteAction(ScheduleManager.PasteToActivePolicy),
+                pasteTipKey = "BPC.PasteSchedule",
+            });
         }
 
         private static void OpenSchedulePolicySelectMenu(List<ScheduleLink> links, List<Pawn> pawns)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (Policy restrictPolicy in ScheduleManager.policies)
-            {
-                list.Add(
-                    new FloatMenuOption(restrictPolicy.label,
-                        delegate
-                        {
-                            ScheduleManager.LoadState(links, pawns, restrictPolicy);
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
-            }
-            AddFollowDefaultOption(list, ScheduleManager.GetActivePolicy(), ScheduleManager.DefaultPreset,
-                () => ScheduleManager.ResetActivePresetToDefault(pawns));
-            Find.WindowStack.Add(new FloatMenu(list));
+            OpenPresetMenu("BPC.CurrentRestrictPolicy", ScheduleManager.policies, ScheduleManager.GetActivePolicy(),
+                policy => ScheduleManager.LoadState(links, pawns, policy),
+                ScheduleManager.DefaultPreset, () => ScheduleManager.ResetActivePresetToDefault(pawns));
         }
 
         private static void DrawBPCButtons_WorkTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists)
         {
-            Rect pos = new Rect(position.x + X_ExtraSpace, position.y + Y_ExtraSpace, 600f, 65f);
-            float offSetX = 0f;
-            float offSetY = -8f;
-
-            if (Verse.Prefs.DisableTinyText)
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
             {
-                offSetY = -6f;
-            }
-
-            GUI.BeginGroup(pos);
-
-            Text.Font = GameFont.Tiny;
-            Text.Anchor = TextAnchor.LowerCenter;
-            Rect rect1 = new Rect(offSetX, offSetY, 165f, Mathf.Round(pos.height / 3f));
-            Widgets.Label(rect1, "BPC.CurrentWorkPolicy".Translate());
-
-            Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.UpperLeft;
-            Rect rect2 = new Rect(offSetX, Mathf.Round(pos.height / 4f) - 4f,
-                rect1.width, Mathf.Round(pos.height / 4f) + 4f);
-
-            if (Widgets.ButtonText(rect2, WorkManager.GetActivePolicy().label, true, false, true))
-            {
-                WorkManager.SaveCurrentState(colonists);
-                OpenWorkPolicySelectMenu(WorkManager.links, colonists);
-            }
-            offSetX += rect1.width;
-            Rect rect3 = new Rect(offSetX, 0f, 20f, Mathf.Round(pos.height / 2f));
-            if (Widgets.ButtonText(rect3, "", true, false, true))
-            {
-                Find.WindowStack.Add(new Dialog_ManagePolicies(Find.CurrentMap));
-            }
-            Rect rect4 = new Rect(offSetX + 4f, rect3.height / 4f, 14f, 14f);
-            GUI.DrawTexture(rect4, Resources.Textures.Settings);
-            TooltipHandler.TipRegion(rect4, "BPC.Settings".Translate());
-
-            offSetX += rect3.width;
-            Rect rect5 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
-            if (Widgets.ButtonImage(rect5, Resources.Textures.Copy))
-            {
-                WorkManager.CopyToClipboard();
-                SoundDefOf.Tick_High.PlayOneShotOnCamera(null);
-                WorkManager.showPaste = true;
-            }
-            TooltipHandler.TipRegion(rect5, "BPC.Copy".Translate());
-
-            if (WorkManager.showPaste)
-            {
-                offSetX += rect3.width;
-                Rect rect6 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
-                if (Widgets.ButtonImage(rect6, Resources.Textures.Paste))
+                captionKey = "BPC.CurrentWorkPolicy",
+                activeLabel = WorkManager.GetActivePolicy().label,
+                openMenu = () =>
                 {
-                    WorkManager.PasteToActivePolicy();
-                    SoundDefOf.Tick_Low.PlayOneShotOnCamera(null);
-                }
-                TooltipHandler.TipRegion(rect6, "BPC.Paste".Translate());
-            }
-            GUI.EndGroup();
+                    WorkManager.SaveCurrentState(colonists);
+                    OpenWorkPolicySelectMenu(WorkManager.links, colonists);
+                },
+                copy = CopyAction(WorkManager.CopyToClipboard, () => WorkManager.showPaste = true),
+                showPaste = WorkManager.showPaste,
+                paste = PasteAction(WorkManager.PasteToActivePolicy),
+            });
         }
 
         internal static void OpenWorkPolicySelectMenu(
             List<WorkLink> links, List<Pawn> pawns)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (Policy workPolicy in WorkManager.policies)
-            {
-                list.Add(
-                    new FloatMenuOption(workPolicy.label,
-                        delegate
-                        {
-                            WorkManager.LoadState(links, pawns, workPolicy);
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
-            }
-            AddFollowDefaultOption(list, WorkManager.GetActivePolicy(), WorkManager.DefaultPreset,
-                () => WorkManager.ResetActivePresetToDefault(pawns));
-            Find.WindowStack.Add(new FloatMenu(list));
+            OpenPresetMenu("BPC.CurrentWorkPolicy", WorkManager.policies, WorkManager.GetActivePolicy(),
+                policy => WorkManager.LoadState(links, pawns, policy),
+                WorkManager.DefaultPreset, () => WorkManager.ResetActivePresetToDefault(pawns));
         }
 
         private static void DrawBPCButtons_AnimalTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace)
         {
-            Rect pos = new Rect(position.x + X_ExtraSpace, position.y + Y_ExtraSpace, 600f, 65f);
-            float offSetX = 0f;
-            float offSetY = -8f;
-
-            if (Verse.Prefs.DisableTinyText)
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
             {
-                offSetY = -6f;
-            }
-
-            GUI.BeginGroup(pos);
-            Text.Font = GameFont.Tiny;
-            Text.Anchor = TextAnchor.LowerCenter;
-            Rect rect1 = new Rect(offSetX, offSetY, 165f, Mathf.Round(pos.height / 3f));
-            Widgets.Label(rect1, "BPC.CurrentAnimalPolicy".Translate());
-
-            Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.UpperLeft;
-            Rect rect2 = new Rect(offSetX, Mathf.Round(pos.height / 4f) - 4f, rect1.width, Mathf.Round(pos.height / 4f) + 4f);
-
-            if (Widgets.ButtonText(rect2, AnimalManager.GetActivePolicy().label, true, false, true))
-            {
-                AnimalManager.SaveCurrentState(AnimalManager.Animals().ToList());
-                OpenAnimalPolicySelectMenu(AnimalManager.links, AnimalManager.Animals().ToList());
-            }
-            offSetX += rect1.width;
-            Rect rect3 = new Rect(offSetX, 0f, 20f, Mathf.Round(pos.height / 2f));
-
-            if (Widgets.ButtonText(rect3, "", true, false, true))
-            {
-                Find.WindowStack.Add(new Dialog_ManagePolicies(Find.CurrentMap));
-            }
-            Rect rect4 = new Rect(offSetX + 4f, rect3.height / 4f, 14f, 14f);
-            GUI.DrawTexture(rect4, Resources.Textures.Settings);
-            TooltipHandler.TipRegion(rect4, "BPC.Settings".Translate());
-
-            GUI.EndGroup();
+                captionKey = "BPC.CurrentAnimalPolicy",
+                activeLabel = AnimalManager.GetActivePolicy().label,
+                openMenu = () =>
+                {
+                    AnimalManager.SaveCurrentState(AnimalManager.Animals().ToList());
+                    OpenAnimalPolicySelectMenu(AnimalManager.links, AnimalManager.Animals().ToList());
+                },
+            });
         }
 
         private static void OpenAnimalPolicySelectMenu(List<AnimalLink> links, List<Pawn> pawns)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (Policy animalPolicy in AnimalManager.policies)
-            {
-                list.Add(
-                    new FloatMenuOption(animalPolicy.label,
-                        delegate
-                        {
-                            AnimalManager.LoadState(links, pawns, animalPolicy);
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
-            }
-            Find.WindowStack.Add(new FloatMenu(list));
+            OpenPresetMenu("BPC.CurrentAnimalPolicy", AnimalManager.policies, AnimalManager.GetActivePolicy(),
+                policy => AnimalManager.LoadState(links, pawns, policy));
         }
 
         private static void DrawBPCButtons_MechTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace)
         {
-            Rect pos = new Rect(position.x + X_ExtraSpace, position.y + Y_ExtraSpace, 600f, 65f);
-            float offSetX = 0f;
-            float offSetY = -8f;
-
-            if (Verse.Prefs.DisableTinyText)
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
             {
-                offSetY = -6f;
-            }
-
-            GUI.BeginGroup(pos);
-            Text.Font = GameFont.Tiny;
-            Text.Anchor = TextAnchor.LowerCenter;
-            Rect rect1 = new Rect(offSetX, offSetY, 165f, Mathf.Round(pos.height / 3f));
-            Widgets.Label(rect1, "BPC.CurrentMechPolicy".Translate());
-
-            Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.UpperLeft;
-            Rect rect2 = new Rect(offSetX, Mathf.Round(pos.height / 4f) - 4f, rect1.width, Mathf.Round(pos.height / 4f) + 4f);
-
-            if (Widgets.ButtonText(rect2, MechManager.GetActivePolicy().label, true, false, true))
-            {
-                MechManager.SaveCurrentState(MechManager.Mechs().ToList()); ;
-                OpenMechPolicySelectMenu(MechManager.links, MechManager.Mechs().ToList());
-            }
-            offSetX += rect1.width;
-            Rect rect3 = new Rect(offSetX, 0f, 20f, Mathf.Round(pos.height / 2f));
-
-            if (Widgets.ButtonText(rect3, "", true, false, true))
-            {
-                Find.WindowStack.Add(new Dialog_ManagePolicies(Find.CurrentMap));
-            }
-            Rect rect4 = new Rect(offSetX + 4f, rect3.height / 4f, 14f, 14f);
-            GUI.DrawTexture(rect4, Resources.Textures.Settings);
-            TooltipHandler.TipRegion(rect4, "BPC.Settings".Translate());
-
-            offSetX += rect3.width;
-            Rect rect5 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
-            if (Widgets.ButtonImage(rect5, Resources.Textures.Copy))
-            {
-                MechManager.CopyToClipboard();
-                SoundDefOf.Tick_High.PlayOneShotOnCamera(null);
-                MechManager.showPaste = true;
-            }
-            TooltipHandler.TipRegion(rect5, "BPC.Copy".Translate());
-
-            if (MechManager.showPaste)
-            {
-                offSetX += rect3.width;
-                Rect rect6 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
-                if (Widgets.ButtonImage(rect6, Resources.Textures.Paste))
+                captionKey = "BPC.CurrentMechPolicy",
+                activeLabel = MechManager.GetActivePolicy().label,
+                openMenu = () =>
                 {
-                    MechManager.PasteToActivePolicy();
-                    SoundDefOf.Tick_Low.PlayOneShotOnCamera(null);
-                }
-                TooltipHandler.TipRegion(rect6, "BPC.Paste".Translate());
-            }
-
-            GUI.EndGroup();
+                    MechManager.SaveCurrentState(MechManager.Mechs().ToList());
+                    OpenMechPolicySelectMenu(MechManager.links, MechManager.Mechs().ToList());
+                },
+                copy = CopyAction(MechManager.CopyToClipboard, () => MechManager.showPaste = true),
+                showPaste = MechManager.showPaste,
+                paste = PasteAction(MechManager.PasteToActivePolicy),
+            });
         }
 
         private static void OpenMechPolicySelectMenu(List<MechLink> links, List<Pawn> pawns)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (Policy mechPolicy in MechManager.policies)
-            {
-                list.Add(
-                    new FloatMenuOption(mechPolicy.label,
-                        delegate
-                        {
-                            MechManager.LoadState(links, pawns, mechPolicy);
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
-            }
-            Find.WindowStack.Add(new FloatMenu(list));
+            OpenPresetMenu("BPC.CurrentMechPolicy", MechManager.policies, MechManager.GetActivePolicy(),
+                policy => MechManager.LoadState(links, pawns, policy));
         }
 
         private static void DrawBPCButtons_WeaponsTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists)
         {
-            Rect pos = new Rect(position.x + X_ExtraSpace, position.y + Y_ExtraSpace, 600f, 65f);
-            float offSetX = 0f;
-            float offSetY = -8f;
-
-            if (Verse.Prefs.DisableTinyText)
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
             {
-                offSetY = -6f;
-            }
-
-            GUI.BeginGroup(pos);
-
-            Text.Font = GameFont.Tiny;
-            Text.Anchor = TextAnchor.LowerCenter;
-            Rect rect1 = new Rect(offSetX, offSetY, 165f, Mathf.Round(pos.height / 3f));
-            Widgets.Label(rect1, "BPC.CurrentWeaponsPolicy".Translate());
-
-            Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.UpperLeft;
-            Rect rect2 = new Rect(offSetX, Mathf.Round(pos.height / 4f) - 4f, rect1.width, Mathf.Round(pos.height / 4f) + 4f);
-
-            if (Widgets.ButtonText(rect2, WeaponsManager.GetActivePolicy().label, true, false, true))
-            {
-                WeaponsManager.SaveCurrentState(colonists);
-                OpenWeaponsPolicySelectMenu(WeaponsManager.links, colonists);
-            }
-            offSetX += rect1.width;
-            Rect rect3 = new Rect(offSetX, 0f, 20f, Mathf.Round(pos.height / 2f));
-            if (Widgets.ButtonText(rect3, "", true, false, true))
-            {
-                Find.WindowStack.Add(new Dialog_ManagePolicies(Find.CurrentMap));
-            }
-            Rect rect4 = new Rect(offSetX + 4f, rect3.height / 4f, 14f, 14f);
-            GUI.DrawTexture(rect4, Resources.Textures.Settings);
-            TooltipHandler.TipRegion(rect4, "BPC.Settings".Translate());
-
-            offSetX += rect3.width;
-            Rect rect5 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
-            if (Widgets.ButtonImage(rect5, Resources.Textures.Copy))
-            {
-                WeaponsManager.CopyToClipboard();
-                SoundDefOf.Tick_High.PlayOneShotOnCamera(null);
-                WeaponsManager.showPaste = true;
-            }
-            TooltipHandler.TipRegion(rect5, "BPC.Copy".Translate());
-
-            if (WeaponsManager.showPaste)
-            {
-                offSetX += rect3.width;
-                Rect rect6 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
-                if (Widgets.ButtonImage(rect6, Resources.Textures.Paste))
+                captionKey = "BPC.CurrentWeaponsPolicy",
+                activeLabel = WeaponsManager.GetActivePolicy().label,
+                openMenu = () =>
                 {
-                    WeaponsManager.PasteToActivePolicy();
-                    SoundDefOf.Tick_Low.PlayOneShotOnCamera(null);
-                }
-                TooltipHandler.TipRegion(rect6, "BPC.Paste".Translate());
-            }
-
-            GUI.EndGroup();
+                    WeaponsManager.SaveCurrentState(colonists);
+                    OpenWeaponsPolicySelectMenu(WeaponsManager.links, colonists);
+                },
+                copy = CopyAction(WeaponsManager.CopyToClipboard, () => WeaponsManager.showPaste = true),
+                showPaste = WeaponsManager.showPaste,
+                paste = PasteAction(WeaponsManager.PasteToActivePolicy),
+            });
         }
 
         private static void DrawBPCButtons_RobotsTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> pawns)
         {
-            Rect pos = new Rect(position.x + X_ExtraSpace, position.y + Y_ExtraSpace, 600f, 65f);
-            float offSetX = 0f;
-            float offSetY = -8f;
-
-            if (Verse.Prefs.DisableTinyText)
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
             {
-                offSetY = -6f;
-            }
-
-            GUI.BeginGroup(pos);
-
-            Text.Font = GameFont.Tiny;
-            Text.Anchor = TextAnchor.LowerCenter;
-            Rect rect1 = new Rect(offSetX, offSetY, 165f, Mathf.Round(pos.height / 3f));
-            Widgets.Label(rect1, "BPC.CurrentRobotsPolicy".Translate());
-
-            Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.UpperLeft;
-            Rect rect2 = new Rect(offSetX, Mathf.Round(pos.height / 4f) - 4f, rect1.width, Mathf.Round(pos.height / 4f) + 4f);
-
-            if (Widgets.ButtonText(rect2, RobotManager.GetActivePolicy().label, true, false, true))
-            {
-                RobotManager.SaveCurrentState(pawns);
-                OpenRobotsPolicySelectMenu(RobotManager.links, pawns);
-            }
-            offSetX += rect1.width;
-            Rect rect3 = new Rect(offSetX, 0f, 20f, Mathf.Round(pos.height / 2f));
-            if (Widgets.ButtonText(rect3, "", true, false, true))
-            {
-                Find.WindowStack.Add(new Dialog_ManagePolicies(Find.CurrentMap));
-            }
-            Rect rect4 = new Rect(offSetX + 4f, rect3.height / 4f, 14f, 14f);
-            GUI.DrawTexture(rect4, Resources.Textures.Settings);
-            TooltipHandler.TipRegion(rect4, "BPC.Settings".Translate());
-
-            GUI.EndGroup();
+                captionKey = "BPC.CurrentRobotsPolicy",
+                activeLabel = RobotManager.GetActivePolicy().label,
+                openMenu = () =>
+                {
+                    RobotManager.SaveCurrentState(pawns);
+                    OpenRobotsPolicySelectMenu(RobotManager.links, pawns);
+                },
+            });
         }
 
         private static void OpenWeaponsPolicySelectMenu(List<WeaponsLink> links, List<Pawn> pawns)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (Policy weaponsPolicy in WeaponsManager.policies)
-            {
-                list.Add(
-                    new FloatMenuOption(weaponsPolicy.label,
-                        delegate
-                        {
-                            WeaponsManager.LoadState(links, pawns, weaponsPolicy);
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
-            }
-            Find.WindowStack.Add(new FloatMenu(list));
+            OpenPresetMenu("BPC.CurrentWeaponsPolicy", WeaponsManager.policies, WeaponsManager.GetActivePolicy(),
+                policy => WeaponsManager.LoadState(links, pawns, policy));
         }
 
         private static void OpenRobotsPolicySelectMenu(List<RobotLink> links, List<Pawn> pawns)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (Policy miscRobotPolicy in RobotManager.policies)
-            {
-                list.Add(
-                    new FloatMenuOption(miscRobotPolicy.label,
-                        delegate
-                        {
-                            RobotManager.LoadState(links, pawns, miscRobotPolicy);
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
-            }
-            Find.WindowStack.Add(new FloatMenu(list));
+            OpenPresetMenu("BPC.CurrentRobotsPolicy", RobotManager.policies, RobotManager.GetActivePolicy(),
+                policy => RobotManager.LoadState(links, pawns, policy));
         }
     }
 }
-
-

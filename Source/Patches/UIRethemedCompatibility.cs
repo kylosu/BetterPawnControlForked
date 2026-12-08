@@ -33,7 +33,7 @@ namespace BetterPawnControlForked.Patches
 
         internal static void DrawBackground(Rect strip)
         {
-            Widgets.DrawWindowBackground(strip);
+            PresetLook.Strip(strip);
         }
     }
 

@@ -39,9 +39,11 @@ namespace BetterPawnControlForked
         {
             this.map = map;
             this.forcePause = true;
-            this.doCloseX = true;
+            // In the UI Rethemed look the window draws its own background, close X and Close button.
+            this.doCloseX = !PresetLook.Themed;
             //this.closeOnEscapeKey = true;
-            this.doCloseButton = true;
+            this.doCloseButton = !PresetLook.Themed;
+            this.doWindowBackground = !PresetLook.Themed;
             this.closeOnClickedOutside = true;
             this.absorbInputAroundWindow = true;
             this.resizeable = true;
@@ -78,9 +80,12 @@ namespace BetterPawnControlForked
             return sections.Count;
         }
 
+        private float openedAt;
+
         public override void PostOpen()
         {
             base.PostOpen();
+            openedAt = Time.realtimeSinceStartup;
 
             if (Settings.settingsWindowPosX != null)
                 windowRect.x = Settings.settingsWindowPosX.Value;
@@ -105,10 +110,40 @@ namespace BetterPawnControlForked
             Settings.settingsWindowHeight = windowRect.height;
         }
 
+        // The game draws DoWindowContents inside a group already shrunk by Margin, so the themed look
+        // takes the whole window (Margin 0) and keeps its own margin inside it.
+        protected override float Margin => PresetLook.Themed ? 0f : base.Margin;
+
+        private const float ThemedMargin = 18f;
+        private const float ThemedFooterHeight = 48f;
+
+        public override void DoWindowContents(Rect inRect)
+        {
+            if (!PresetLook.Themed)
+            {
+                DoContents(inRect);
+                return;
+            }
+
+            PresetLook.WindowFrame(inRect, "BPC.Settings".Translate(), Time.realtimeSinceStartup - openedAt, () => Close());
+
+            var closeButton = new Rect(inRect.center.x - 80f, inRect.yMax - ThemedFooterHeight + 6f, 160f, 34f);
+            if (PresetLook.TextButton(closeButton, "CloseButton".Translate()))
+            {
+                Close();
+            }
+
+            float top = PresetLook.TitleHeight + 10f;
+            var body = new Rect(ThemedMargin, top, inRect.width - 2f * ThemedMargin, inRect.height - top - ThemedFooterHeight);
+            GUI.BeginGroup(body);
+            DoContents(body.AtZero());
+            GUI.EndGroup();
+        }
+
         /// <summary>
         /// Draw AnimalPolicys management table � l� vanilla
         /// </summary>
-        public override void DoWindowContents(Rect inRect)
+        private void DoContents(Rect inRect)
         {
             Listing_Standard listing_Standard = new Listing_Standard();
             listing_Standard.ColumnWidth = inRect.width;
@@ -224,11 +259,20 @@ namespace BetterPawnControlForked
         private static void DoBackground(float x, float y, float width, float height, float border, float gap)
         {
             Rect bg = new Rect(x + border + gap, y - 4f - border, width - 2f * (border + gap), height);
-            Widgets.DrawBoxSolid(bg, Color.HSVToRGB(0.583333f, 0.28f, 0.14f));
+            if (!PresetLook.Panel(bg))
+            {
+                Widgets.DrawBoxSolid(bg, Color.HSVToRGB(0.583333f, 0.28f, 0.14f));
+            }
         }
 
         private static void DrawHorizontalLineWithTextCentered(Rect inRect, Rect rect, float offset, string text, bool icon = false)
         {
+            if (PresetLook.Heading(rect, text.Translate(), icon ? Resources.Textures.EmergencyOn : null,
+                icon ? "BPC.EmergencyLocationTooltip".Translate().ToString() : null))
+            {
+                return;
+            }
+
             GUI.color = Color.gray;
             //Widgets.DrawLineHorizontal(rect.x + inRect.width / 8, rect.y + 12f, inRect.width / 6);
             GUI.BeginGroup(rect);
@@ -267,6 +311,12 @@ namespace BetterPawnControlForked
 
         private static void DoColumn(Rect rect, Policy policy, Resources.Type type)
         {
+            if (PresetLook.Themed)
+            {
+                DoThemedColumn(rect, policy, type);
+                return;
+            }
+
             GUI.BeginGroup(rect);
             WidgetRow widgetRow = new WidgetRow(0f, 0f, UIDirection.RightThenUp, 99999f, 4f);
             widgetRow.Gap(4f);
@@ -280,20 +330,53 @@ namespace BetterPawnControlForked
                 }
                 if (policy.id > 0 && widgetRow.ButtonIcon(Resources.Textures.Delete, null))
                 {
-                    switch (type)
-                    {
-                        case Resources.Type.assign: AssignManager.DeletePolicy(policy); break;
-                        case Resources.Type.animal: AnimalManager.DeletePolicy(policy); break;
-                        case Resources.Type.restrict: ScheduleManager.DeletePolicy(policy); break;
-                        case Resources.Type.work: WorkManager.DeletePolicy(policy); break;
-                        case Resources.Type.mech: MechManager.DeletePolicy(policy); break;
-                        case Resources.Type.weapons: WeaponsManager.DeletePolicy(policy); break;
-                        case Resources.Type.robots: RobotManager.DeletePolicy(policy); break;
-                    }
-                    AlertManager.OnPolicyDeleted(type, policy.id);
+                    DeletePolicy(policy, type);
                 }
             }
             GUI.EndGroup();
+        }
+
+        /// <summary>The same row in the UI Rethemed look: the name, a Rename button and a delete button.</summary>
+        private static void DoThemedColumn(Rect rect, Policy policy, Resources.Type type)
+        {
+            if (policy == null)
+            {
+                return;
+            }
+
+            GUI.BeginGroup(rect);
+            PresetLook.Label(new Rect(4f, 0f, 138f, rect.height), policy.label, PresetLook.LabelStyle.Name);
+
+            string rename = "BPC.Rename".Translate();
+            float x = 146f;
+            float renameWidth = Text.CalcSize(rename).x + 24f;
+            if (PresetLook.TextButton(new Rect(x, 0f, renameWidth, rect.height), rename))
+            {
+                Find.WindowStack.Add(new Dialog_RenamePolicy(policy, type));
+            }
+
+            x += renameWidth + 4f;
+            if (policy.id > 0 && PresetLook.IconButton(new Rect(x, 0f, rect.height, rect.height), PresetLook.DeleteIcon,
+                Resources.Textures.Delete, "Delete".Translate()))
+            {
+                DeletePolicy(policy, type);
+            }
+            GUI.EndGroup();
+        }
+
+        private static void DeletePolicy(Policy policy, Resources.Type type)
+        {
+            switch (type)
+            {
+                case Resources.Type.assign: AssignManager.DeletePolicy(policy); break;
+                case Resources.Type.animal: AnimalManager.DeletePolicy(policy); break;
+                case Resources.Type.restrict: ScheduleManager.DeletePolicy(policy); break;
+                case Resources.Type.work: WorkManager.DeletePolicy(policy); break;
+                case Resources.Type.mech: MechManager.DeletePolicy(policy); break;
+                case Resources.Type.weapons: WeaponsManager.DeletePolicy(policy); break;
+                case Resources.Type.robots: RobotManager.DeletePolicy(policy); break;
+            }
+            AlertManager.OnPolicyDeleted(type, policy.id);
         }
 
         private static void DoHeaderRow(Rect rect)
@@ -301,18 +384,14 @@ namespace BetterPawnControlForked
             float totalColumns = rect.width / NTABSCOLUMNS;
             float columnWidth = totalColumns - 4f;
 
-            Text.Font = GameFont.Medium;
-            Text.Anchor = TextAnchor.MiddleCenter;
             for (int num = 0; num < sections.Count; num++)
             {
                 var section = sections[num];
                 float offset = columnWidth * num;
                 var columnRect = new Rect(offset, rect.y, columnWidth, rect.height);
 
-                Widgets.Label(columnRect, section.HeaderLabelKey.Translate());
+                PresetLook.Label(columnRect, section.HeaderLabelKey.Translate(), PresetLook.LabelStyle.Title);
             }
-            Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.UpperLeft;
         }
 
         private static void DoNewPoliciesRow(Rect rect)
@@ -323,7 +402,7 @@ namespace BetterPawnControlForked
             {
                 var section = sections[num];
                 var newPolicyRowRect = new Rect(OFFSETX + (columnWidth * num), rect.y, buttonWidth, rect.height + 6f);
-                var button = Widgets.ButtonText(newPolicyRowRect, section.NewButtonLabelKey.Translate(), true, false, true);
+                var button = PresetLook.TextButton(newPolicyRowRect, section.NewButtonLabelKey.Translate());
                 if (section.Policies.Count < MAX_POLICIES && button)
                 {
                     var labelId = section.Policies.Last().id + 1;
@@ -344,21 +423,13 @@ namespace BetterPawnControlForked
             Rect rect2 = new Rect(two, rect.y, one, rect.height);
             Rect rect3 = new Rect(three , rect.y, one*2f, rect.height);
 
-            GUI.color = Color.gray;
-            Text.Font = GameFont.Tiny;
-            Text.Anchor = TextAnchor.MiddleCenter;
+            PresetLook.Label(rect1, "BPC.ColonistDefaultHeader".Translate(), PresetLook.LabelStyle.Caption);
+            PresetLook.Label(rect2, "BPC.PrisonerDefaultHeader".Translate(), PresetLook.LabelStyle.Caption);
 
-            Widgets.Label(rect1, "BPC.ColonistDefaultHeader".Translate());
-            Widgets.Label(rect2, "BPC.PrisonerDefaultHeader".Translate());
-            
-            if (ModsConfig.IdeologyActive) 
+            if (ModsConfig.IdeologyActive)
             {
-                Widgets.Label(rect3, "BPC.SlaveDefaultHeader".Translate());
+                PresetLook.Label(rect3, "BPC.SlaveDefaultHeader".Translate(), PresetLook.LabelStyle.Caption);
             }
-
-            GUI.color = Color.white;
-            Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.UpperLeft;
         }
 
         private static void DoDefaultsRowLabels(Rect rect, byte rowNumber)
@@ -370,9 +441,6 @@ namespace BetterPawnControlForked
             float buttonWidth = 4f * one / 5f;
             float buttonHeight = rect.height;
 
-            Text.Font = GameFont.Tiny;
-            Text.Anchor = TextAnchor.MiddleCenter;
-
             if (rowNumber == 1)
             {
                 Rect labelDefaultOutfit = new Rect(0, rect.y, one, buttonHeight);
@@ -381,14 +449,14 @@ namespace BetterPawnControlForked
                 Rect labelSlaveDefaultOutfit = new Rect(three, rect.y, one, buttonHeight);
                 Rect labelSlaveDefaultFood = new Rect(four, rect.y, one, buttonHeight);
                 
-                Widgets.Label(labelDefaultOutfit, "BPC.SelectedDefaultOutfit".Translate());
-                Widgets.Label(labelDefaultFood, "BPC.SelectedDefaultFood".Translate());
-                Widgets.Label(labelPrisonerDefaultFood, "BPC.SelectedPrisonerDefaultFood".Translate());
+                PresetLook.Label(labelDefaultOutfit, "BPC.SelectedDefaultOutfit".Translate(), PresetLook.LabelStyle.Note);
+                PresetLook.Label(labelDefaultFood, "BPC.SelectedDefaultFood".Translate(), PresetLook.LabelStyle.Note);
+                PresetLook.Label(labelPrisonerDefaultFood, "BPC.SelectedPrisonerDefaultFood".Translate(), PresetLook.LabelStyle.Note);
 
                 if (ModsConfig.IdeologyActive)
                 {
-                    Widgets.Label(labelSlaveDefaultOutfit, "BPC.SelectedSlaveDefaultOutfit".Translate());
-                    Widgets.Label(labelSlaveDefaultFood, "BPC.SelectedSlaveDefaultFood".Translate());
+                    PresetLook.Label(labelSlaveDefaultOutfit, "BPC.SelectedSlaveDefaultOutfit".Translate(), PresetLook.LabelStyle.Note);
+                    PresetLook.Label(labelSlaveDefaultFood, "BPC.SelectedSlaveDefaultFood".Translate(), PresetLook.LabelStyle.Note);
                 }
             }
             else if (rowNumber == 2)
@@ -399,13 +467,13 @@ namespace BetterPawnControlForked
                 Rect labelSlaveDrugs = new Rect(three, rect.y, one, buttonHeight);
                 Rect labelSlaveReading = new Rect(four, rect.y, one, buttonHeight);
 
-                Widgets.Label(labelDefaultDrugs, "BPC.SelectedDefaultDrug".Translate());
-                Widgets.Label(labelDefaultReading, "BPC.SelectedDefaultReading".Translate());
-                Widgets.Label(labelPrisonerDefaultMed, "BPC.SelectedPrisonerDefaultMeds".Translate());
+                PresetLook.Label(labelDefaultDrugs, "BPC.SelectedDefaultDrug".Translate(), PresetLook.LabelStyle.Note);
+                PresetLook.Label(labelDefaultReading, "BPC.SelectedDefaultReading".Translate(), PresetLook.LabelStyle.Note);
+                PresetLook.Label(labelPrisonerDefaultMed, "BPC.SelectedPrisonerDefaultMeds".Translate(), PresetLook.LabelStyle.Note);
                 if (ModsConfig.IdeologyActive)
                 {
-                    Widgets.Label(labelSlaveDrugs, "BPC.SelectedSlaveDefaultDrugs".Translate());
-                    Widgets.Label(labelSlaveReading, "BPC.SelectedSlaveDefaultReading".Translate());
+                    PresetLook.Label(labelSlaveDrugs, "BPC.SelectedSlaveDefaultDrugs".Translate(), PresetLook.LabelStyle.Note);
+                    PresetLook.Label(labelSlaveReading, "BPC.SelectedSlaveDefaultReading".Translate(), PresetLook.LabelStyle.Note);
                 }
             }
             else if (rowNumber == 3)
@@ -413,10 +481,10 @@ namespace BetterPawnControlForked
                 Rect labelDefaultMeds = new Rect(0, rect.y, one, buttonHeight);
                 Rect labelSlaveDefaultMeds = new Rect(three, rect.y, one, buttonHeight);
 
-                Widgets.Label(labelDefaultMeds, "BPC.SelectedDefaultMeds".Translate());
+                PresetLook.Label(labelDefaultMeds, "BPC.SelectedDefaultMeds".Translate(), PresetLook.LabelStyle.Note);
                 if (ModsConfig.IdeologyActive)
                 {
-                    Widgets.Label(labelSlaveDefaultMeds, "BPC.SelectedSlaveDefaultMeds".Translate());
+                    PresetLook.Label(labelSlaveDefaultMeds, "BPC.SelectedSlaveDefaultMeds".Translate(), PresetLook.LabelStyle.Note);
                 }
             }
             else
@@ -424,12 +492,9 @@ namespace BetterPawnControlForked
                 if (Widget_ModsAvailable.WTBAvailable)
                 {
                     Rect labelDefaultWeapons = new Rect(0, rect.y, one, buttonHeight);
-                    Widgets.Label(labelDefaultWeapons, "BPC.SelectedDefaultWeapons".Translate());
+                    PresetLook.Label(labelDefaultWeapons, "BPC.SelectedDefaultWeapons".Translate(), PresetLook.LabelStyle.Note);
                 }
             }
-
-            Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.UpperLeft;
         }
 
         private static void DoDefaultsRowButtons(Rect rect, byte rowNumber)
@@ -453,29 +518,29 @@ namespace BetterPawnControlForked
                 Rect buttonSlaveDefaultOutfit = new Rect(three + alignCenter, rect.y, buttonWidth, buttonHeight);
                 Rect buttonSlaveDefaultFood = new Rect(four + alignCenter, rect.y, buttonWidth, buttonHeight);
 
-                if (Widgets.ButtonText(buttonDefaultOutfit, AssignManager.DefaultOutfit.label, true, false, true))
+                if (MenuButton(buttonDefaultOutfit, AssignManager.DefaultOutfit.label))
                 {
                     OpenOutfitSelectMenu(PawnType.Colonist);
                 }
 
-                if (Widgets.ButtonText(buttonDefaultFood, AssignManager.DefaultFoodPolicy.label, true, false, true))
+                if (MenuButton(buttonDefaultFood, AssignManager.DefaultFoodPolicy.label))
                 {
                     OpenFoodSelectMenu(PawnType.Colonist);
                 }
 
-                if (Widgets.ButtonText(buttonPrisonerDefaultFood, AssignManager.DefaultPrisonerFoodPolicy.label, true, false, true))
+                if (MenuButton(buttonPrisonerDefaultFood, AssignManager.DefaultPrisonerFoodPolicy.label))
                 {
                     OpenFoodSelectMenu(PawnType.Prisoner);
                 }
 
                 if (ModsConfig.IdeologyActive)
                 {
-                    if (Widgets.ButtonText(buttonSlaveDefaultOutfit, AssignManager.DefaultSlaveOutfit.label, true, false, true))
+                    if (MenuButton(buttonSlaveDefaultOutfit, AssignManager.DefaultSlaveOutfit.label))
                     {
                         OpenOutfitSelectMenu(PawnType.Slave);
                     }
 
-                    if (Widgets.ButtonText(buttonSlaveDefaultFood, AssignManager.DefaultSlaveFoodPolicy.label, true, false, true))
+                    if (MenuButton(buttonSlaveDefaultFood, AssignManager.DefaultSlaveFoodPolicy.label))
                     {
                         OpenFoodSelectMenu(PawnType.Slave);
                     }
@@ -489,29 +554,29 @@ namespace BetterPawnControlForked
                 Rect buttonSlaveDefaultDrugs = new Rect(three + alignCenter, rect.y, buttonWidth, buttonHeight);
                 Rect buttonSlaveDefaultReading = new Rect(four + alignCenter, rect.y, buttonWidth, buttonHeight);
 
-                if (Widgets.ButtonText(buttonDefaultDrugs, AssignManager.DefaultDrugPolicy.label, true, false, true))
+                if (MenuButton(buttonDefaultDrugs, AssignManager.DefaultDrugPolicy.label))
                 {
                     OpenDrugSelectMenu(PawnType.Colonist);
                 }
 
-                if (Widgets.ButtonText(buttonDefaultReading, AssignManager.DefaultReadingPolicy.label, true, false, true))
+                if (MenuButton(buttonDefaultReading, AssignManager.DefaultReadingPolicy.label))
                 {
                     OpenReadingSelectMenu(PawnType.Colonist);
                 }
 
-                if (Widgets.ButtonText(buttonPrisonerDefaultMeds, AssignManager.DefaultPrisonerMedicinePolicy.GetLabel(), true, false, true))
+                if (MenuButton(buttonPrisonerDefaultMeds, AssignManager.DefaultPrisonerMedicinePolicy.GetLabel()))
                 {
                     OpenMedicineSelectMenu(PawnType.Prisoner);
                 }
 
                 if (ModsConfig.IdeologyActive)
                 {
-                    if (Widgets.ButtonText(buttonSlaveDefaultDrugs, AssignManager.DefaultSlaveDrugPolicy.label, true, false, true))
+                    if (MenuButton(buttonSlaveDefaultDrugs, AssignManager.DefaultSlaveDrugPolicy.label))
                     {
                         OpenDrugSelectMenu(PawnType.Slave);
                     }
 
-                    if (Widgets.ButtonText(buttonSlaveDefaultReading, AssignManager.DefaultSlaveReadingPolicy.label, true, false, true))
+                    if (MenuButton(buttonSlaveDefaultReading, AssignManager.DefaultSlaveReadingPolicy.label))
                     {
                         OpenReadingSelectMenu(PawnType.Slave);
                     }
@@ -522,14 +587,14 @@ namespace BetterPawnControlForked
                 Rect buttonDefaultMeds = new Rect(0f + alignCenter, rect.y, buttonWidth, buttonHeight);
                 Rect buttonSlaveDefaultMeds = new Rect(three + alignCenter, rect.y, buttonWidth, buttonHeight);
 
-                if (Widgets.ButtonText(buttonDefaultMeds, AssignManager.DefaultMedsPolicy.GetLabel(), true, false, true))
+                if (MenuButton(buttonDefaultMeds, AssignManager.DefaultMedsPolicy.GetLabel()))
                 {
                     OpenMedicineSelectMenu(PawnType.Colonist);
                 }
 
                 if (ModsConfig.IdeologyActive)
                 {
-                    if (Widgets.ButtonText(buttonSlaveDefaultMeds, AssignManager.DefaultSlaveMedicinePolicy.GetLabel(), true, false, true))
+                    if (MenuButton(buttonSlaveDefaultMeds, AssignManager.DefaultSlaveMedicinePolicy.GetLabel()))
                     {
                         OpenMedicineSelectMenu(PawnType.Slave);
                     }
@@ -540,7 +605,7 @@ namespace BetterPawnControlForked
                 if (Widget_ModsAvailable.WTBAvailable) 
                 {
                     Rect buttonDefaultWeapons = new Rect(0f + alignCenter, rect.y, buttonWidth, buttonHeight);
-                    if (Widgets.ButtonText(buttonDefaultWeapons, Widget_WeaponsTabReborn.GetLoadoutNameById(WeaponsManager.DefaultWeaponsLoadoutById), true, false, true))
+                    if (MenuButton(buttonDefaultWeapons, Widget_WeaponsTabReborn.GetLoadoutNameById(WeaponsManager.DefaultWeaponsLoadoutById)))
                     {
                         OpenWeaponsSelectMenu(PawnType.Colonist);
                     }
@@ -551,170 +616,186 @@ namespace BetterPawnControlForked
             Text.Anchor = TextAnchor.UpperLeft;
         }
 
+        /// <summary>A button that opens a menu: themed or the game's, recording where it is so the menu opens against it.</summary>
+        private static bool MenuButton(Rect rect, string label)
+        {
+            if (!PresetLook.TextButton(rect, label))
+            {
+                return false;
+            }
+
+            PresetLook.AnchorNextMenu(rect);
+            return true;
+        }
+
+        /// <summary>A pick-one menu with the current choice lit.</summary>
+        private static void OpenMenu<T>(string titleKey, IEnumerable<T> items, Func<T, string> label, T current, Action<T> pick,
+            Func<T, Texture2D> icon = null)
+        {
+            var labels = new List<string>();
+            var lit = new List<bool>();
+            var picks = new List<Action>();
+            var icons = icon == null ? null : new List<Texture2D>();
+            foreach (T item in items)
+            {
+                T picked = item;
+                labels.Add(label(picked));
+                lit.Add(EqualityComparer<T>.Default.Equals(picked, current));
+                picks.Add(() => pick(picked));
+                icons?.Add(icon(picked));
+            }
+
+            PresetLook.Menu(titleKey.Translate(), labels, lit, picks, icons);
+        }
+
         private static void OpenOutfitSelectMenu(PawnType type)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (var apparelPolicy in Current.Game.outfitDatabase.AllOutfits)
-            {
-                list.Add(
-                    new FloatMenuOption(
-                        apparelPolicy.label,
-                        delegate
-                        {
-                            if (type == PawnType.Colonist)
-                            {
-                                AssignManager.DefaultOutfit = apparelPolicy;
-                            }
-                            else if (ModsConfig.IdeologyActive && type == PawnType.Slave)
-                            {
-                                AssignManager.DefaultSlaveOutfit = apparelPolicy;
-                            }                            
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
-            }
-            Find.WindowStack.Add(new FloatMenu(list));
+            bool slave = type == PawnType.Slave;
+            OpenMenu(slave ? "BPC.SelectedSlaveDefaultOutfit" : "BPC.SelectedDefaultOutfit",
+                Current.Game.outfitDatabase.AllOutfits, p => p.label,
+                slave ? AssignManager.DefaultSlaveOutfit : AssignManager.DefaultOutfit,
+                apparelPolicy =>
+                {
+                    if (type == PawnType.Colonist)
+                    {
+                        AssignManager.DefaultOutfit = apparelPolicy;
+                    }
+                    else if (ModsConfig.IdeologyActive && type == PawnType.Slave)
+                    {
+                        AssignManager.DefaultSlaveOutfit = apparelPolicy;
+                    }
+                });
         }
 
         private static void OpenDrugSelectMenu(PawnType type)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (var drugPolicy in Current.Game.drugPolicyDatabase.AllPolicies)
-            {
-                list.Add(
-                    new FloatMenuOption(
-                        drugPolicy.label,
-                        delegate
-                        {
-                            if (type == PawnType.Colonist)
-                            {
-                                AssignManager.DefaultDrugPolicy = drugPolicy;
-                            }
-                            else if (ModsConfig.IdeologyActive && type == PawnType.Slave)
-                            {
-                                AssignManager.DefaultSlaveDrugPolicy = drugPolicy;
-                            }
-                            
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
-            }
-            Find.WindowStack.Add(new FloatMenu(list));
+            bool slave = type == PawnType.Slave;
+            OpenMenu(slave ? "BPC.SelectedSlaveDefaultDrugs" : "BPC.SelectedDefaultDrug",
+                Current.Game.drugPolicyDatabase.AllPolicies, p => p.label,
+                slave ? AssignManager.DefaultSlaveDrugPolicy : AssignManager.DefaultDrugPolicy,
+                drugPolicy =>
+                {
+                    if (type == PawnType.Colonist)
+                    {
+                        AssignManager.DefaultDrugPolicy = drugPolicy;
+                    }
+                    else if (ModsConfig.IdeologyActive && type == PawnType.Slave)
+                    {
+                        AssignManager.DefaultSlaveDrugPolicy = drugPolicy;
+                    }
+                });
         }
 
         private static void OpenReadingSelectMenu(PawnType type)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (var readingPolicy in Current.Game.readingPolicyDatabase.AllReadingPolicies)
-            {
-                list.Add(
-                    new FloatMenuOption(
-                        readingPolicy.label,
-                        delegate
-                        {
-                            if (type == PawnType.Colonist)
-                            {
-                                AssignManager.DefaultReadingPolicy = readingPolicy;
-                            }
-                            else if (ModsConfig.IdeologyActive && type == PawnType.Slave)
-                            {
-                                AssignManager.DefaultSlaveReadingPolicy = readingPolicy;
-                            }
-
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
-            }
-            Find.WindowStack.Add(new FloatMenu(list));
+            bool slave = type == PawnType.Slave;
+            OpenMenu(slave ? "BPC.SelectedSlaveDefaultReading" : "BPC.SelectedDefaultReading",
+                Current.Game.readingPolicyDatabase.AllReadingPolicies, p => p.label,
+                slave ? AssignManager.DefaultSlaveReadingPolicy : AssignManager.DefaultReadingPolicy,
+                readingPolicy =>
+                {
+                    if (type == PawnType.Colonist)
+                    {
+                        AssignManager.DefaultReadingPolicy = readingPolicy;
+                    }
+                    else if (ModsConfig.IdeologyActive && type == PawnType.Slave)
+                    {
+                        AssignManager.DefaultSlaveReadingPolicy = readingPolicy;
+                    }
+                });
         }
 
         internal static MedicalCareCategory[] medicalCategories = Enum.GetValues(typeof(MedicalCareCategory)).Cast<MedicalCareCategory>().ToArray();
 
         private static void OpenMedicineSelectMenu(PawnType type)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-            foreach (MedicalCareCategory category in medicalCategories)
+            string titleKey;
+            MedicalCareCategory current;
+            switch (type)
             {
-                list.Add(
-                    new FloatMenuOption(
-                        category.GetLabel(),
-                        delegate
-                        {
-                            if (type == PawnType.Colonist)
-                            {
-                                AssignManager.DefaultMedsPolicy = category;
-                            }
-                            else if (type == PawnType.Prisoner)
-                            {
-                                AssignManager.DefaultPrisonerMedicinePolicy = category;
-                            }
-                            else if (ModsConfig.IdeologyActive && type == PawnType.Slave)
-                            {
-                                AssignManager.DefaultSlaveMedicinePolicy = category;
-                            }
-                        },
-                        MenuOptionPriority.Default,
-                        extraPartWidth: 30,
-                        extraPartOnGUI: rect => {
-                            int IconSize = 24;
-                            Rect optionIconRect = new Rect(0f, 0f, IconSize, IconSize)
-                                .CenteredOnXIn(rect)
-                                .CenteredOnYIn(rect);
-                            GUI.DrawTexture(optionIconRect, Resources.Textures.medcareGraphics[(int)category]);
-                        return false;
-                        }));
+                case PawnType.Prisoner:
+                    titleKey = "BPC.SelectedPrisonerDefaultMeds";
+                    current = AssignManager.DefaultPrisonerMedicinePolicy;
+                    break;
+                case PawnType.Slave:
+                    titleKey = "BPC.SelectedSlaveDefaultMeds";
+                    current = AssignManager.DefaultSlaveMedicinePolicy;
+                    break;
+                default:
+                    titleKey = "BPC.SelectedDefaultMeds";
+                    current = AssignManager.DefaultMedsPolicy;
+                    break;
             }
-            Find.WindowStack.Add(new FloatMenu(list));
+
+            OpenMenu(titleKey, medicalCategories, c => c.GetLabel(), current,
+                category =>
+                {
+                    if (type == PawnType.Colonist)
+                    {
+                        AssignManager.DefaultMedsPolicy = category;
+                    }
+                    else if (type == PawnType.Prisoner)
+                    {
+                        AssignManager.DefaultPrisonerMedicinePolicy = category;
+                    }
+                    else if (ModsConfig.IdeologyActive && type == PawnType.Slave)
+                    {
+                        AssignManager.DefaultSlaveMedicinePolicy = category;
+                    }
+                },
+                category => Resources.Textures.medcareGraphics[(int)category]);
         }
 
         private static void OpenWeaponsSelectMenu(PawnType type)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
             Dictionary<string, int> weaponsLoadoutDatabase = Widget_WeaponsTabReborn.GetWeaponsLoadoutsDatabase();
-            if (weaponsLoadoutDatabase != null)
+            if (weaponsLoadoutDatabase == null)
             {
-                foreach (var weaponLoadout in weaponsLoadoutDatabase)
-                {
-                    list.Add(
-                        new FloatMenuOption(
-                            weaponLoadout.Key,
-                            delegate
-                            {
-                                WeaponsManager.DefaultWeaponsLoadoutById = weaponLoadout.Value;
-                            },
-                            MenuOptionPriority.Default, null, null, 0f, null));
-                }
-                Find.WindowStack.Add(new FloatMenu(list));
-            }            
+                return;
+            }
+
+            int current = WeaponsManager.DefaultWeaponsLoadoutById;
+            OpenMenu("BPC.SelectedDefaultWeapons", weaponsLoadoutDatabase.ToList(), l => l.Key,
+                weaponsLoadoutDatabase.FirstOrDefault(l => l.Value == current),
+                weaponLoadout => WeaponsManager.DefaultWeaponsLoadoutById = weaponLoadout.Value);
         }
 
         private static void OpenFoodSelectMenu(PawnType type)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (var foodPolicy in Current.Game.foodRestrictionDatabase.AllFoodRestrictions)
+            string titleKey;
+            FoodPolicy current;
+            switch (type)
             {
-                list.Add(
-                    new FloatMenuOption(
-                        foodPolicy.label,
-                        delegate
-                        {
-                            if (type == PawnType.Colonist)
-                            {
-                                AssignManager.DefaultFoodPolicy = foodPolicy;
-                            }
-                            else if (type == PawnType.Prisoner)
-                            {
-                                AssignManager.DefaultPrisonerFoodPolicy = foodPolicy;
-                            }
-                            else if (ModsConfig.IdeologyActive && type == PawnType.Slave)
-                            {
-                                AssignManager.DefaultSlaveFoodPolicy = foodPolicy;
-                            }
-                        },
-                        MenuOptionPriority.Default, null, null, 0f, null));
+                case PawnType.Prisoner:
+                    titleKey = "BPC.SelectedPrisonerDefaultFood";
+                    current = AssignManager.DefaultPrisonerFoodPolicy;
+                    break;
+                case PawnType.Slave:
+                    titleKey = "BPC.SelectedSlaveDefaultFood";
+                    current = AssignManager.DefaultSlaveFoodPolicy;
+                    break;
+                default:
+                    titleKey = "BPC.SelectedDefaultFood";
+                    current = AssignManager.DefaultFoodPolicy;
+                    break;
             }
-            Find.WindowStack.Add(new FloatMenu(list));
+
+            OpenMenu(titleKey, Current.Game.foodRestrictionDatabase.AllFoodRestrictions, p => p.label, current,
+                foodPolicy =>
+                {
+                    if (type == PawnType.Colonist)
+                    {
+                        AssignManager.DefaultFoodPolicy = foodPolicy;
+                    }
+                    else if (type == PawnType.Prisoner)
+                    {
+                        AssignManager.DefaultPrisonerFoodPolicy = foodPolicy;
+                    }
+                    else if (ModsConfig.IdeologyActive && type == PawnType.Slave)
+                    {
+                        AssignManager.DefaultSlaveFoodPolicy = foodPolicy;
+                    }
+                });
         }
 
         private static void DoAlertRow(Rect rect)
@@ -732,19 +813,15 @@ namespace BetterPawnControlForked
                 Rect buttonAlert = new Rect(posX, rect.y, buttonWidth, rect.height + 6f);
                 posX += columnWidth;
 
-                Text.Font = GameFont.Small;
-                Text.Anchor = TextAnchor.MiddleCenter;
-                Widgets.Label(label, section.HeaderLabelKey.Translate());
+                PresetLook.Label(label, section.HeaderLabelKey.Translate(), PresetLook.LabelStyle.Centered);
                 DrawAlertButton(alertLevel, buttonAlert, section);
             }
-
-            Text.Anchor = TextAnchor.UpperLeft;
         }
 
         private static void DrawAlertButton(int alertLevel, Rect buttonWorkAlert, PolicySection section)
         {
             var type = section.Type;
-            if (Widgets.ButtonText(buttonWorkAlert, AlertManager.GetAlertPolicy(alertLevel, type).label, true, false, true))
+            if (MenuButton(buttonWorkAlert, AlertManager.GetAlertPolicy(alertLevel, type).label))
             {
                 OpenPolicySelectMenu(alertLevel, section);
             }
@@ -752,26 +829,9 @@ namespace BetterPawnControlForked
 
         private static void OpenPolicySelectMenu(int alertLevel, PolicySection section)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
-
-            foreach (var policy in section.Policies)
-            {
-                FillMenu(section.Type, alertLevel, list, policy);
-            }
-            
-            Find.WindowStack.Add(new FloatMenu(list));
-        }
-
-        private static void FillMenu(Resources.Type type, int alertLevel, List<FloatMenuOption> list, Policy policy)
-        {
-            list.Add(
-                new FloatMenuOption(
-                    policy.label,
-                    delegate
-                    {
-                        AlertManager.SaveState(alertLevel, type, policy);
-                    },
-                    MenuOptionPriority.Default, null, null, 0f, null));
+            Policy current = AlertManager.GetAlertPolicy(alertLevel, section.Type);
+            OpenMenu(section.HeaderLabelKey, section.Policies, p => p.label, current,
+                policy => AlertManager.SaveState(alertLevel, section.Type, policy));
         }
 
         class PolicySection

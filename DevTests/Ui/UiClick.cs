@@ -31,6 +31,13 @@ internal static class UiClick
             postfix: new HarmonyMethod(AccessTools.Method(typeof(UiClick), nameof(TextPostfix))));
         harmony.Patch(AccessTools.Method(typeof(WidgetRow), nameof(WidgetRow.ButtonIcon)),
             postfix: new HarmonyMethod(AccessTools.Method(typeof(UiClick), nameof(IconPostfix))));
+        // With [LFS] UI Rethemed - Core, BPC's preset button is drawn by the add-on's CoreLook.Button instead.
+        var themedLook = AccessTools.TypeByName(ThemedLookType);
+        if (themedLook != null)
+        {
+            harmony.Patch(AccessTools.Method(themedLook, "Button"), postfix: new HarmonyMethod(AccessTools.Method(typeof(UiClick), nameof(ThemedTextPostfix))));
+            harmony.Patch(AccessTools.Method(themedLook, "IconButton"), postfix: new HarmonyMethod(AccessTools.Method(typeof(UiClick), nameof(ThemedIconPostfix))));
+        }
         var dialog = AccessTools.TypeByName("BetterPawnControlForked.Dialog_ManagePolicies") ?? throw new InvalidOperationException("Dialog_ManagePolicies not found");
         harmony.Patch(AccessTools.Method(dialog, "DoColumn"),
             prefix: new HarmonyMethod(AccessTools.Method(typeof(UiClick), nameof(ColumnPrefix))),
@@ -57,6 +64,36 @@ internal static class UiClick
         Disarm();
     }
 
+    private const string ThemedLookType = "BetterPawnControlForked.UIRethemed.CoreLook";
+
+    // 1 is a click in CoreLook's contract; -1 means it drew nothing and BPC's own button (caught above) was drawn.
+    private static void ThemedTextPostfix(string label, ref int __result)
+    {
+        if (__result < 0 || armedLabel == null || label != armedLabel || Event.current?.type != EventType.Repaint) return;
+        __result = 1;
+        LastPressed = "themed text '" + label + "'";
+        Presses++;
+        Disarm();
+    }
+
+    // The themed icon buttons name their icon by key; this maps the BPC texture a case arms to that key.
+    private static string ThemedIconKey(Texture2D tex)
+    {
+        foreach (var (field, key) in new[] { ("Delete", "delete"), ("Settings", "settings"), ("Copy", "copy"), ("Paste", "paste") })
+            if (tex == BpcTexture(field)) return key;
+        return null;
+    }
+
+    private static void ThemedIconPostfix(string icon, ref int __result)
+    {
+        if (__result < 0 || armedIcon == null || ThemedIconKey(armedIcon) != icon || Event.current?.type != EventType.Repaint) return;
+        if (armedRow != null && drawingRow != armedRow) return;
+        __result = 1;
+        LastPressed = "themed icon " + icon + (armedRow != null ? " in row " + armedRow.label : "");
+        Presses++;
+        Disarm();
+    }
+
     private static void IconPostfix(Texture2D tex, ref bool __result)
     {
         if (armedIcon == null || tex != armedIcon || Event.current?.type != EventType.Repaint) return;
@@ -70,26 +107,53 @@ internal static class UiClick
     private static void ColumnPrefix(Policy policy) => drawingRow = policy;
     private static void ColumnPostfix() => drawingRow = null;
 
-    // The open float menu, and choosing one of its options as a click does: the option runs, then the menu closes.
-    public static FloatMenu Menu => Find.WindowStack.Windows.OfType<FloatMenu>().LastOrDefault();
+    // The open menu: the game's float menu, or UI Rethemed - Core's ChoiceMenu, which BPC opens instead while Core is
+    // loaded. Choosing an option does what a click does: the option runs, then the menu closes.
+    private const string ChoiceMenuType = "UIRethemed.Core.ChoiceMenu";
+
+    private static bool IsMenu(Window w) => w is FloatMenu || w.GetType().FullName == ChoiceMenuType;
+
+    public static Window Menu => Find.WindowStack.Windows.LastOrDefault(IsMenu);
 
     private static readonly FieldInfo MenuOptions = AccessTools.Field(typeof(FloatMenu), "options");
-    public static List<FloatMenuOption> Options(FloatMenu menu) => menu == null ? new List<FloatMenuOption>() : (List<FloatMenuOption>)MenuOptions.GetValue(menu);
-    public static string OptionLabels(FloatMenu menu) => string.Join(" | ", Options(menu).Select(o => o.Label));
+
+    // Each option of the menu as its label and what choosing it runs.
+    private static List<(string Label, Action Choose)> Entries(Window menu)
+    {
+        var entries = new List<(string, Action)>();
+        if (menu is FloatMenu floatMenu)
+        {
+            foreach (var o in (List<FloatMenuOption>)MenuOptions.GetValue(floatMenu))
+                entries.Add((o.Label, () => o.Chosen(colonistOrdering: false, floatMenu)));
+        }
+        else if (menu != null)
+        {
+            foreach (var section in (System.Collections.IEnumerable)AccessTools.Field(menu.GetType(), "sections").GetValue(menu))
+            foreach (var item in (System.Collections.IEnumerable)AccessTools.Field(section.GetType(), "items").GetValue(section))
+            {
+                var action = (Action)AccessTools.Field(item.GetType(), "action").GetValue(item);
+                entries.Add(((string)AccessTools.Field(item.GetType(), "label").GetValue(item), action));
+            }
+        }
+        return entries;
+    }
+
+    public static List<string> Labels(Window menu) => Entries(menu).Select(e => e.Label).ToList();
+    public static string OptionLabels(Window menu) => string.Join(" | ", Labels(menu));
 
     public static bool Choose(string label)
     {
         var menu = Menu;
-        var option = Options(menu).FirstOrDefault(o => o.Label == label);
-        if (option == null) return false;
-        option.Chosen(colonistOrdering: false, menu);
+        var entry = Entries(menu).FirstOrDefault(e => e.Label == label);
+        if (entry.Choose == null) return false;
+        entry.Choose();
         Find.WindowStack.TryRemove(menu, doCloseSound: false);
         return true;
     }
 
     public static void CloseMenus()
     {
-        foreach (var menu in Find.WindowStack.Windows.OfType<FloatMenu>().ToList()) Find.WindowStack.TryRemove(menu, doCloseSound: false);
+        foreach (var menu in Find.WindowStack.Windows.Where(IsMenu).ToList()) Find.WindowStack.TryRemove(menu, doCloseSound: false);
     }
 
     // BPC's textures, read by name from Resources.Textures.

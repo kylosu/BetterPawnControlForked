@@ -42,6 +42,10 @@ if ($LASTEXITCODE -ne 0) { throw "Restore failed." }
 dotnet build $projectPath -c $Configuration --no-restore /p:UseSharedCompilation=false
 if ($LASTEXITCODE -ne 0) { throw "Release build failed." }
 
+# The [LFS] UI Rethemed - Core look, RimWorld 1.7 only; LoadFolders.xml loads it only while Core is active.
+dotnet build (Join-Path $repositoryRoot "Integrations\UIRethemedCore\BetterPawnControlForked.UIRethemed.csproj") -c $Configuration /p:UseSharedCompilation=false
+if ($LASTEXITCODE -ne 0) { throw "UI Rethemed add-on build failed." }
+
 dotnet test $testProjectPath -c $Configuration --no-restore
 if ($LASTEXITCODE -ne 0) { throw "Automated tests failed." }
 
@@ -87,21 +91,23 @@ if ($duplicateKeys) {
 }
 
 New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
-foreach ($folder in @("About", "Common", "v1.6")) {
+foreach ($folder in @("About", "Common", "v1.6", "v1.7")) {
     Copy-Item -Recurse -Force -LiteralPath (Join-Path $repositoryRoot $folder) -Destination $stageRoot
 }
 Copy-Item -Force -LiteralPath (Join-Path $repositoryRoot "LoadFolders.xml") -Destination $stageRoot
 
 Get-ChildItem -LiteralPath $stageRoot -Recurse -Filter *.pdb | Remove-Item -Force
 $topLevel = Get-ChildItem -LiteralPath $stageRoot | Select-Object -ExpandProperty Name
-$unexpectedTopLevel = $topLevel | Where-Object { $_ -notin @("About", "Common", "v1.6", "LoadFolders.xml") }
+$unexpectedTopLevel = $topLevel | Where-Object { $_ -notin @("About", "Common", "v1.6", "v1.7", "LoadFolders.xml") }
 if ($unexpectedTopLevel) {
     throw "Unexpected package entries: $($unexpectedTopLevel -join ', ')"
 }
 
-$assemblies = @(Get-ChildItem -LiteralPath $stageRoot -Recurse -Filter *.dll)
-if ($assemblies.Count -ne 1 -or $assemblies[0].FullName -notlike "*\v1.6\Assemblies\BetterPawnControlForked.dll") {
-    throw "The package must contain only the v1.6 BetterPawnControlForked assembly."
+$assemblies = @(Get-ChildItem -LiteralPath $stageRoot -Recurse -Filter *.dll |
+    ForEach-Object { $_.FullName.Substring($stageRoot.Length).TrimStart('\') } | Sort-Object)
+$expectedAssemblies = @("v1.6\Assemblies\BetterPawnControlForked.dll", "v1.7\Mods\UIRethemedCore\Assemblies\BetterPawnControlForked.UIRethemed.dll")
+if (Compare-Object $assemblies $expectedAssemblies) {
+    throw "The package must contain only these assemblies: $($expectedAssemblies -join ', '). Found: $($assemblies -join ', ')"
 }
 
 $forbidden = Get-ChildItem -LiteralPath $stageRoot -Recurse -File |

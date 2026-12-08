@@ -62,8 +62,11 @@ public class LfsBatch : Batch
         int Count(string cls) => counts.Where(kv => kv.Key.StartsWith("BetterPawnControlForked.Patches." + cls + ".")).Sum(kv => kv.Value);
         var ready = Tabs.Select(t => (t.TabType, on: (bool)TabUi.StaticValue(t.TabType, "On"))).ToList();
         var patchClasses = new[] { "UIRethemedSchedule_Draw", "UIRethemedWork_Draw", "UIRethemedAnimals_Draw" };
-        bool readyOk = ready.All(r => r.on) && patchClasses.All(c => Count(c) == 2);
+        // With Core loaded, LoadFolders.xml loads the add-on in v1.7/Mods/UIRethemedCore and BPC draws its row in Core's look.
+        bool themedLook = (bool)HarmonyLib.AccessTools.Property(HarmonyLib.AccessTools.TypeByName("BetterPawnControlForked.PresetLook"), "Themed").GetValue(null);
+        bool readyOk = ready.All(r => r.on) && patchClasses.All(c => Count(c) == 2) && themedLook;
         ctx.Begin("lfs.ready").Expect("themedTabsOn", "all true").Expect("bpcPatchesPerTab", "2 (prefix and postfix) each")
+            .Expect("bpcThemedLook", true).Observe("bpcThemedLook", themedLook)
             .Observe("themedTabsOn", string.Join(", ", ready.Select(r => $"{r.TabType.Split('.').Last()}={r.on}")))
             .Observe("bpcPatchesPerTab", string.Join(", ", patchClasses.Select(c => $"{c}={Count(c)}")))
             .Check(readyOk, "an LFS tab is not themed, or a BPC strip patch is not attached");
@@ -126,7 +129,9 @@ public class LfsBatch : Batch
         var sc = ctx.Begin("lfs.strip-click").Subject(pawns.ToArray());
         UiClick.Text(start.label);
         yield return Wait.Frames(8);
-        sc.Step(UiClick.Menu != null, $"pressing the strip's preset button opened the preset menu ({UiClick.OptionLabels(UiClick.Menu)})");
+        sc.Step(UiClick.Menu != null, $"pressing the strip's preset button opened the preset menu ({UiClick.Menu?.GetType().Name}: {UiClick.OptionLabels(UiClick.Menu)})");
+        shots.Add(TabUi.Screenshot("lfs-preset-menu"));
+        yield return Wait.Frames(3);
         sc.Step(UiClick.Choose("BPC lfs Battle"), "chose 'BPC lfs Battle'");
         sc.Step(scheduleTab.Active == battle, $"Battle is the active Schedule preset ({scheduleTab.Active.label})");
         UiClick.Text(battle.label);
@@ -167,7 +172,7 @@ public class LfsBatch : Batch
             .Observe("tabs", string.Join("; ", fallback))
             .Check(fallbackOk, "with an LFS tab switched off, the vanilla BPC row did not return, or was drawn twice");
 
-        ctx.Begin("lfs.screenshots").Evidence(string.Join("; ", shots)).Observe("files", shots.Count).Check(shots.Count == 4, "a screenshot was not requested");
+        ctx.Begin("lfs.screenshots").Evidence(string.Join("; ", shots)).Observe("files", shots.Count).Check(shots.Count == 5,"a screenshot was not requested");
     }
 
     private static Area MakeArea(BatchContext ctx, CellRect rect)

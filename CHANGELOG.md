@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- On RimWorld 1.7 with [LFS] UI Rethemed - Core, the preset buttons, the preset menus, the Manage Policies window and the Rename window use that theme's look and colours. Manage Policies gets Core's title bar, headings and text. Each menu opens beside its button and marks the current choice. Without Core they look as before.
+
 ## 2.10.0 - 2026-12-02
 
 ### Added

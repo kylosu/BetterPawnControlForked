@@ -32,7 +32,7 @@ public class UiBatch : Batch
     public override int MapSize => 75;
     public override IReadOnlyList<PlannedCase> Plan { get; } = new[]
     {
-        "ui.assign-menu", "ui.follow-menu", "ui.schedule-menu", "ui.work-menu", "ui.drug-dropdown", "ui.delete-button", "ui.emergency-toggle",
+        "ui.assign-menu", "ui.follow-menu", "ui.schedule-menu", "ui.work-menu", "ui.drug-dropdown", "ui.delete-button", "ui.rename-window", "ui.emergency-toggle",
     }.Select(id => new PlannedCase(id, Levels.PlayerWorkflow)).ToArray();
 
     private static BpcTab assign, work, schedule;
@@ -54,7 +54,7 @@ public class UiBatch : Batch
         UiClick.Text(tab.Active.label);
         yield return Wait.Frames(DrawFrames);
         labels.Clear();
-        if (UiClick.Menu != null) labels.AddRange(UiClick.Options(UiClick.Menu).Select(o => o.Label));
+        labels.AddRange(UiClick.Labels(UiClick.Menu));
     }
 
     public override IEnumerable<Wait> Segment(int index, BatchContext ctx)
@@ -215,6 +215,8 @@ public class UiBatch : Batch
         yield return Wait.Frames(DrawFrames);
         c = ctx.Begin("ui.delete-button");
         c.Note($"Work preset 'BPC ui Doomed' (id {doomedId}) is copied to the clipboard and set for both emergency levels");
+        c.Note("Manage Policies screenshot: " + TabUi.Screenshot("manage-policies"));
+        yield return Wait.Frames(3);
         UiClick.Icon(UiClick.BpcTexture("Delete"), doomed);
         yield return Wait.Frames(DrawFrames);
         c.Step(UiClick.LastPressed?.Contains("BPC ui Doomed") == true, $"pressed the delete button in Doomed's row ({UiClick.LastPressed})");
@@ -225,6 +227,25 @@ public class UiBatch : Batch
         c.Step(Work.Find(BpcTab.Id(wB)) != null, "Battle, in the same column, is still there");
         c.Conclude();
         dialog.Close(doCloseSound: false);
+        yield return Wait.Frames(2);
+
+        // ---- The Rename window, with a new name accepted by its OK button.
+        var renamed = Work.Add("BPC ui Old");
+        var rename = new Dialog_RenamePolicy(renamed, Resources.Type.work);
+        Find.WindowStack.Add(rename);
+        yield return Wait.Frames(DrawFrames);
+        c = ctx.Begin("ui.rename-window");
+        Traverse.Create(rename).Field("curName").SetValue("BPC ui New");
+        yield return Wait.Frames(DrawFrames);
+        c.Note("Rename window screenshot: " + TabUi.Screenshot("rename-window"));
+        yield return Wait.Frames(3);
+        UiClick.Text("OK".Translate());
+        yield return Wait.Frames(DrawFrames);
+        c.Step(UiClick.LastPressed?.Contains("'OK'") == true, $"pressed OK ({UiClick.LastPressed})");
+        c.Step(renamed.label == "BPC ui New", $"the preset is now called '{renamed.label}'");
+        c.Step(!Find.WindowStack.IsOpen(rename), "the Rename window closed");
+        c.Conclude();
+        if (Find.WindowStack.IsOpen(rename)) rename.Close(doCloseSound: false);
         yield return Wait.Frames(2);
 
         // ---- The emergency toggle in the play settings, with level 1 using Battle for Work.
