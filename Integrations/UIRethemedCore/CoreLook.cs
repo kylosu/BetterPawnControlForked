@@ -22,15 +22,28 @@ namespace BetterPawnControlForked.UIRethemed
         private static Texture2D deleteIcon;
         private static Texture2D menuIcon;
 
-        private static int Draw(Func<bool> draw)
+        // Failsafe.Run's steps, done here so a control's arguments travel in a struct instead of a closure, and
+        // drawing allocates nothing each frame. Watch is called from this assembly, so Core credits the right mod.
+        private static int Draw<T>(T args, Func<T, bool> draw)
         {
             if (off)
             {
                 return -1;
             }
 
+            Failsafe.Watch();
             bool clicked = false;
-            if (!Failsafe.Run(FailsafeName, () => clicked = draw()))
+            try
+            {
+                clicked = draw(args);
+            }
+            catch (Exception e)
+            {
+                Failsafe.Caught(e);
+                Theme.Reset();
+            }
+
+            if (!Failsafe.Unwatch(FailsafeName))
             {
                 off = true;
                 return -1;
@@ -39,67 +52,64 @@ namespace BetterPawnControlForked.UIRethemed
             return clicked ? 1 : 0;
         }
 
-        public static int Caption(Rect rect, string text) => Draw(() =>
+        public static int Caption(Rect rect, string text) => Draw((rect, text), static a =>
         {
-            CoreWidgets.Line(rect, text, Theme.TextFaint, GameFont.Tiny, TextAnchor.LowerLeft);
+            CoreWidgets.Line(a.rect, a.text, Theme.TextFaint, GameFont.Tiny, TextAnchor.LowerLeft);
             return false;
         });
 
         public static int Button(Rect rect, string label, string tip) =>
-            Draw(() => CoreWidgets.Button(rect, label, null, Theme.HighlightGreen, tip: tip));
+            Draw((rect, label, tip), static a => CoreWidgets.Button(a.rect, a.label, null, Theme.HighlightGreen, tip: a.tip));
 
         public static int IconButton(Rect rect, string icon, string tip) =>
-            Draw(() => icon == "close"
-                ? CoreWidgets.IconButton(rect, CoreWidgets.CloseTex, tip, null, accent: Theme.HighlightRed)
-                : CoreWidgets.IconButton(rect, IconTex(icon), tip, null));
+            Draw((rect, icon, tip), static a => a.icon == "close"
+                ? CoreWidgets.IconButton(a.rect, CoreWidgets.CloseTex, a.tip, null, accent: Theme.HighlightRed)
+                : CoreWidgets.IconButton(a.rect, IconTex(a.icon), a.tip, null));
 
-        public static int Strip(Rect rect) => Draw(() =>
+        public static int Strip(Rect rect) => WindowBackground(rect);
+
+        public static int WindowBackground(Rect rect) => Draw(rect, static r =>
         {
-            Rounded.WindowBackground(rect, Corners.All);
+            Rounded.WindowBackground(r, Corners.All);
             return false;
         });
 
-        public static int WindowBackground(Rect rect) => Draw(() =>
+        public static int Panel(Rect rect) => Draw(rect, static r =>
         {
-            Rounded.WindowBackground(rect, Corners.All);
-            return false;
-        });
-
-        public static int Panel(Rect rect) => Draw(() =>
-        {
-            Rounded.Fill(rect, Theme.BGLight, Corners.All);
+            Rounded.Fill(r, Theme.BGLight, Corners.All);
             return false;
         });
 
         // style is PresetLook.LabelStyle: 0 title, 1 centred, 2 name, 3 caption, 4 note.
-        public static int Label(Rect rect, string text, int style) => Draw(() =>
+        public static int Label(Rect rect, string text, int style) => Draw((rect, text, style), static a =>
         {
-            switch (style)
+            switch (a.style)
             {
                 case 0:
-                    CoreWidgets.Line(rect, text, Theme.TextBright, GameFont.Medium, TextAnchor.MiddleCenter);
+                    CoreWidgets.Line(a.rect, a.text, Theme.TextBright, GameFont.Medium, TextAnchor.MiddleCenter);
                     break;
                 case 1:
-                    CoreWidgets.Line(rect, text, Theme.TextBright, GameFont.Small, TextAnchor.MiddleCenter);
+                    CoreWidgets.Line(a.rect, a.text, Theme.TextBright, GameFont.Small, TextAnchor.MiddleCenter);
                     break;
                 case 2:
-                    CoreWidgets.Line(rect, text, Theme.TextBright, GameFont.Small, TextAnchor.MiddleLeft);
+                    CoreWidgets.Line(a.rect, a.text, Theme.TextBright, GameFont.Small, TextAnchor.MiddleLeft);
                     break;
                 case 3:
-                    CoreWidgets.Line(rect, text, Theme.TextFaint, GameFont.Tiny, TextAnchor.MiddleCenter);
+                    CoreWidgets.Line(a.rect, a.text, Theme.TextFaint, GameFont.Tiny, TextAnchor.MiddleCenter);
                     break;
                 case 4:
-                    CoreWidgets.Line(rect, text, Theme.TextDim, GameFont.Tiny, TextAnchor.MiddleCenter);
+                    CoreWidgets.Line(a.rect, a.text, Theme.TextDim, GameFont.Tiny, TextAnchor.MiddleCenter);
                     break;
                 default:
-                    throw new ArgumentException("Unknown BPC label style: " + style);
+                    throw new ArgumentException("Unknown BPC label style: " + a.style);
             }
             return false;
         });
 
         // The text centred across rect with a divider line either side; icon (drawn as is) and its tip are optional.
-        public static int Heading(Rect rect, string text, Texture2D icon, string tip) => Draw(() =>
+        public static int Heading(Rect rect, string text, Texture2D icon, string tip) => Draw((rect, text, icon, tip), static a =>
         {
+            var (rect, text, icon, tip) = a;
             const float iconSize = 18f;
             const float iconGap = 6f;
             const float lineGap = 12f;
@@ -128,11 +138,11 @@ namespace BetterPawnControlForked.UIRethemed
         private static Texture2D titleIcon;
 
         // window is the whole window; the bar takes its top TitleHeight. close runs when its close button is pressed.
-        public static int TitleBar(Rect window, string title, float age, Action close) => Draw(() =>
+        public static int TitleBar(Rect window, string title, float age, Action close) => Draw((window, title, age, close), static a =>
         {
             titleIcon ??= CoreWidgets.Icon("users-three");
-            CoreWidgets.TitleBar(new Rect(window.x, window.y, window.width, TitleHeight), titleIcon, title, age, close);
-            Rounded.WindowBorder(window, Corners.All);
+            CoreWidgets.TitleBar(new Rect(a.window.x, a.window.y, a.window.width, TitleHeight), titleIcon, a.title, a.age, a.close);
+            Rounded.WindowBorder(a.window, Corners.All);
             return false;
         });
 
@@ -144,8 +154,20 @@ namespace BetterPawnControlForked.UIRethemed
                 return null;
             }
 
+            // Draw's steps inline, since the text comes back through ref.
             string typed = text;
-            if (!Failsafe.Run(FailsafeName, () => SearchField.TextBox(rect, ref typed, controlName, null, maxLength)))
+            Failsafe.Watch();
+            try
+            {
+                SearchField.TextBox(rect, ref typed, controlName, null, maxLength);
+            }
+            catch (Exception e)
+            {
+                Failsafe.Caught(e);
+                Theme.Reset();
+            }
+
+            if (!Failsafe.Unwatch(FailsafeName))
             {
                 off = true;
                 return null;

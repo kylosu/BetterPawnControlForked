@@ -147,20 +147,23 @@ namespace BetterPawnControlForked.Patches
             DrawBPCButtons_RobotsTab(position, 5f, __instance.Size.y + 15f, robots);
         }
 
-        /// <summary>What one tab's preset row shows and does; copy and paste are left null on tabs without them.</summary>
+        /// <summary>
+        /// What one tab's preset row shows and does; copy and paste are left null on tabs without them. Each tab
+        /// keeps one, made once, so drawing the row every frame allocates nothing; the frame's pawns are passed in.
+        /// </summary>
         private sealed class PresetRow
         {
             public string captionKey;
-            public string activeLabel;
-            public System.Action openMenu;
+            public System.Func<string> activeLabel;
+            public System.Action<List<Pawn>> openMenu;
             public System.Action copy;
             public string copyTipKey = "BPC.Copy";
-            public bool showPaste;
+            public System.Func<bool> showPaste;
             public System.Action paste;
             public string pasteTipKey = "BPC.Paste";
         }
 
-        private static void DrawPresetRow(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, PresetRow row)
+        private static void DrawPresetRow(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, PresetRow row, List<Pawn> pawns)
         {
             Rect pos = new Rect(position.x + X_ExtraSpace, position.y + Y_ExtraSpace, 600f, 65f);
             float offSetX = 0f;
@@ -180,10 +183,10 @@ namespace BetterPawnControlForked.Patches
             Text.Anchor = TextAnchor.UpperLeft;
             Rect rect2 = new Rect(offSetX, Mathf.Round(pos.height / 4f) - 4f, rect1.width, Mathf.Round(pos.height / 4f) + 4f);
 
-            if (PresetLook.TextButton(rect2, row.activeLabel))
+            if (PresetLook.TextButton(rect2, row.activeLabel()))
             {
                 PresetLook.AnchorNextMenu(rect2);
-                row.openMenu();
+                row.openMenu(pawns);
             }
 
             offSetX += rect1.width;
@@ -206,7 +209,7 @@ namespace BetterPawnControlForked.Patches
                     }
                 }
 
-                if (row.copy != null && row.showPaste)
+                if (row.copy != null && row.showPaste())
                 {
                     offSetX += 28f;
                     if (PresetLook.IconButton(new Rect(offSetX, rect2.y, 24f, 24f), PresetLook.PasteIcon, Resources.Textures.Paste, row.pasteTipKey.Translate()))
@@ -237,7 +240,7 @@ namespace BetterPawnControlForked.Patches
                 }
                 TooltipHandler.TipRegion(rect5, row.copyTipKey.Translate());
 
-                if (row.showPaste)
+                if (row.showPaste())
                 {
                     offSetX += rect3.width;
                     Rect rect6 = new Rect(offSetX + 3f, rect3.height / 4f - 6f, 21f, 28f);
@@ -266,22 +269,22 @@ namespace BetterPawnControlForked.Patches
             SoundDefOf.Tick_Low.PlayOneShotOnCamera(null);
         };
 
-        private static void DrawBPCButtons_AssignTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists)
+        private static readonly PresetRow AssignRow = new PresetRow
         {
-            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
+            captionKey = "BPC.CurrentAssignPolicy",
+            activeLabel = () => AssignManager.GetActivePolicy().label,
+            openMenu = colonists =>
             {
-                captionKey = "BPC.CurrentAssignPolicy",
-                activeLabel = AssignManager.GetActivePolicy().label,
-                openMenu = () =>
-                {
-                    AssignManager.SaveCurrentState(colonists);
-                    OpenAssignPolicySelectMenu(AssignManager.links, colonists);
-                },
-                copy = CopyAction(AssignManager.CopyToClipboard, () => AssignManager.showPaste = true),
-                showPaste = AssignManager.showPaste,
-                paste = PasteAction(AssignManager.PasteToActivePolicy),
-            });
-        }
+                AssignManager.SaveCurrentState(colonists);
+                OpenAssignPolicySelectMenu(AssignManager.links, colonists);
+            },
+            copy = CopyAction(AssignManager.CopyToClipboard, () => AssignManager.showPaste = true),
+            showPaste = () => AssignManager.showPaste,
+            paste = PasteAction(AssignManager.PasteToActivePolicy),
+        };
+
+        private static void DrawBPCButtons_AssignTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists) =>
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, AssignRow, colonists);
 
         private static void OpenAssignPolicySelectMenu(List<AssignLink> links, List<Pawn> pawns)
         {
@@ -319,24 +322,24 @@ namespace BetterPawnControlForked.Patches
             PresetLook.Menu(titleKey.Translate(), labels, lit, picks);
         }
 
-        private static void DrawBPCButtons_ScheduleTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists)
+        private static readonly PresetRow ScheduleRow = new PresetRow
         {
-            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
+            captionKey = "BPC.CurrentRestrictPolicy",
+            activeLabel = () => ScheduleManager.GetActivePolicy().label,
+            openMenu = colonists =>
             {
-                captionKey = "BPC.CurrentRestrictPolicy",
-                activeLabel = ScheduleManager.GetActivePolicy().label,
-                openMenu = () =>
-                {
-                    ScheduleManager.SaveCurrentState(colonists);
-                    OpenSchedulePolicySelectMenu(ScheduleManager.links, colonists);
-                },
-                copy = CopyAction(ScheduleManager.CopyToClipboard, () => ScheduleManager.showPaste = true),
-                copyTipKey = "BPC.CopySchedule",
-                showPaste = ScheduleManager.showPaste,
-                paste = PasteAction(ScheduleManager.PasteToActivePolicy),
-                pasteTipKey = "BPC.PasteSchedule",
-            });
-        }
+                ScheduleManager.SaveCurrentState(colonists);
+                OpenSchedulePolicySelectMenu(ScheduleManager.links, colonists);
+            },
+            copy = CopyAction(ScheduleManager.CopyToClipboard, () => ScheduleManager.showPaste = true),
+            copyTipKey = "BPC.CopySchedule",
+            showPaste = () => ScheduleManager.showPaste,
+            paste = PasteAction(ScheduleManager.PasteToActivePolicy),
+            pasteTipKey = "BPC.PasteSchedule",
+        };
+
+        private static void DrawBPCButtons_ScheduleTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists) =>
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, ScheduleRow, colonists);
 
         private static void OpenSchedulePolicySelectMenu(List<ScheduleLink> links, List<Pawn> pawns)
         {
@@ -345,22 +348,22 @@ namespace BetterPawnControlForked.Patches
                 ScheduleManager.DefaultPreset, () => ScheduleManager.ResetActivePresetToDefault(pawns));
         }
 
-        private static void DrawBPCButtons_WorkTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists)
+        private static readonly PresetRow WorkRow = new PresetRow
         {
-            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
+            captionKey = "BPC.CurrentWorkPolicy",
+            activeLabel = () => WorkManager.GetActivePolicy().label,
+            openMenu = colonists =>
             {
-                captionKey = "BPC.CurrentWorkPolicy",
-                activeLabel = WorkManager.GetActivePolicy().label,
-                openMenu = () =>
-                {
-                    WorkManager.SaveCurrentState(colonists);
-                    OpenWorkPolicySelectMenu(WorkManager.links, colonists);
-                },
-                copy = CopyAction(WorkManager.CopyToClipboard, () => WorkManager.showPaste = true),
-                showPaste = WorkManager.showPaste,
-                paste = PasteAction(WorkManager.PasteToActivePolicy),
-            });
-        }
+                WorkManager.SaveCurrentState(colonists);
+                OpenWorkPolicySelectMenu(WorkManager.links, colonists);
+            },
+            copy = CopyAction(WorkManager.CopyToClipboard, () => WorkManager.showPaste = true),
+            showPaste = () => WorkManager.showPaste,
+            paste = PasteAction(WorkManager.PasteToActivePolicy),
+        };
+
+        private static void DrawBPCButtons_WorkTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists) =>
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, WorkRow, colonists);
 
         internal static void OpenWorkPolicySelectMenu(
             List<WorkLink> links, List<Pawn> pawns)
@@ -370,19 +373,19 @@ namespace BetterPawnControlForked.Patches
                 WorkManager.DefaultPreset, () => WorkManager.ResetActivePresetToDefault(pawns));
         }
 
-        private static void DrawBPCButtons_AnimalTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace)
+        private static readonly PresetRow AnimalRow = new PresetRow
         {
-            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
+            captionKey = "BPC.CurrentAnimalPolicy",
+            activeLabel = () => AnimalManager.GetActivePolicy().label,
+            openMenu = _ =>
             {
-                captionKey = "BPC.CurrentAnimalPolicy",
-                activeLabel = AnimalManager.GetActivePolicy().label,
-                openMenu = () =>
-                {
-                    AnimalManager.SaveCurrentState(AnimalManager.Animals().ToList());
-                    OpenAnimalPolicySelectMenu(AnimalManager.links, AnimalManager.Animals().ToList());
-                },
-            });
-        }
+                AnimalManager.SaveCurrentState(AnimalManager.Animals().ToList());
+                OpenAnimalPolicySelectMenu(AnimalManager.links, AnimalManager.Animals().ToList());
+            },
+        };
+
+        private static void DrawBPCButtons_AnimalTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace) =>
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, AnimalRow, null);
 
         private static void OpenAnimalPolicySelectMenu(List<AnimalLink> links, List<Pawn> pawns)
         {
@@ -390,22 +393,22 @@ namespace BetterPawnControlForked.Patches
                 policy => AnimalManager.LoadState(links, pawns, policy));
         }
 
-        private static void DrawBPCButtons_MechTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace)
+        private static readonly PresetRow MechRow = new PresetRow
         {
-            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
+            captionKey = "BPC.CurrentMechPolicy",
+            activeLabel = () => MechManager.GetActivePolicy().label,
+            openMenu = _ =>
             {
-                captionKey = "BPC.CurrentMechPolicy",
-                activeLabel = MechManager.GetActivePolicy().label,
-                openMenu = () =>
-                {
-                    MechManager.SaveCurrentState(MechManager.Mechs().ToList());
-                    OpenMechPolicySelectMenu(MechManager.links, MechManager.Mechs().ToList());
-                },
-                copy = CopyAction(MechManager.CopyToClipboard, () => MechManager.showPaste = true),
-                showPaste = MechManager.showPaste,
-                paste = PasteAction(MechManager.PasteToActivePolicy),
-            });
-        }
+                MechManager.SaveCurrentState(MechManager.Mechs().ToList());
+                OpenMechPolicySelectMenu(MechManager.links, MechManager.Mechs().ToList());
+            },
+            copy = CopyAction(MechManager.CopyToClipboard, () => MechManager.showPaste = true),
+            showPaste = () => MechManager.showPaste,
+            paste = PasteAction(MechManager.PasteToActivePolicy),
+        };
+
+        private static void DrawBPCButtons_MechTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace) =>
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, MechRow, null);
 
         private static void OpenMechPolicySelectMenu(List<MechLink> links, List<Pawn> pawns)
         {
@@ -413,36 +416,36 @@ namespace BetterPawnControlForked.Patches
                 policy => MechManager.LoadState(links, pawns, policy));
         }
 
-        private static void DrawBPCButtons_WeaponsTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists)
+        private static readonly PresetRow WeaponsRow = new PresetRow
         {
-            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
+            captionKey = "BPC.CurrentWeaponsPolicy",
+            activeLabel = () => WeaponsManager.GetActivePolicy().label,
+            openMenu = colonists =>
             {
-                captionKey = "BPC.CurrentWeaponsPolicy",
-                activeLabel = WeaponsManager.GetActivePolicy().label,
-                openMenu = () =>
-                {
-                    WeaponsManager.SaveCurrentState(colonists);
-                    OpenWeaponsPolicySelectMenu(WeaponsManager.links, colonists);
-                },
-                copy = CopyAction(WeaponsManager.CopyToClipboard, () => WeaponsManager.showPaste = true),
-                showPaste = WeaponsManager.showPaste,
-                paste = PasteAction(WeaponsManager.PasteToActivePolicy),
-            });
-        }
+                WeaponsManager.SaveCurrentState(colonists);
+                OpenWeaponsPolicySelectMenu(WeaponsManager.links, colonists);
+            },
+            copy = CopyAction(WeaponsManager.CopyToClipboard, () => WeaponsManager.showPaste = true),
+            showPaste = () => WeaponsManager.showPaste,
+            paste = PasteAction(WeaponsManager.PasteToActivePolicy),
+        };
 
-        private static void DrawBPCButtons_RobotsTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> pawns)
+        private static void DrawBPCButtons_WeaponsTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> colonists) =>
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, WeaponsRow, colonists);
+
+        private static readonly PresetRow RobotsRow = new PresetRow
         {
-            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, new PresetRow
+            captionKey = "BPC.CurrentRobotsPolicy",
+            activeLabel = () => RobotManager.GetActivePolicy().label,
+            openMenu = pawns =>
             {
-                captionKey = "BPC.CurrentRobotsPolicy",
-                activeLabel = RobotManager.GetActivePolicy().label,
-                openMenu = () =>
-                {
-                    RobotManager.SaveCurrentState(pawns);
-                    OpenRobotsPolicySelectMenu(RobotManager.links, pawns);
-                },
-            });
-        }
+                RobotManager.SaveCurrentState(pawns);
+                OpenRobotsPolicySelectMenu(RobotManager.links, pawns);
+            },
+        };
+
+        private static void DrawBPCButtons_RobotsTab(Vector2 position, float X_ExtraSpace, float Y_ExtraSpace, List<Pawn> pawns) =>
+            DrawPresetRow(position, X_ExtraSpace, Y_ExtraSpace, RobotsRow, pawns);
 
         private static void OpenWeaponsPolicySelectMenu(List<WeaponsLink> links, List<Pawn> pawns)
         {
