@@ -20,6 +20,8 @@ namespace BetterPawnControlForked
             this.mapId = mapId;
         }
 
+        internal override void RemapAreaTo(Map map) => area = AreaOnMap(area, map);
+
         public void ExposeData()
         {
             Scribe_Values.Look<int>(ref zone, "zone", 0, true);

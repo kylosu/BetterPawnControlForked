@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using RimWorld;
 using Verse;
 
 namespace BetterPawnControlForked
@@ -27,6 +28,28 @@ namespace BetterPawnControlForked
         }
 
         internal virtual Pawn LinkedPawn => null;
+
+        /// <summary>Points a saved allowed area at the matching area on another map; no-op for links without one.</summary>
+        internal virtual void RemapAreaTo(Map map) { }
+
+        /// <summary>
+        /// A gravship landing builds new area objects on the landing map, matched by label
+        /// (GravshipPlacementUtility.CopyAreasIntoMap). Saved presets must follow them, or applying
+        /// a preset later restores the old map's area, which is lost on save. Null when the area
+        /// did not come along, as vanilla also leaves those pawns unrestricted.
+        /// </summary>
+        protected static Area AreaOnMap(Area area, Map map)
+        {
+            if (area == null || area.Map == map)
+            {
+                return area;
+            }
+            if (area is Area_Home)
+            {
+                return map.areaManager.Home;
+            }
+            return map.areaManager.GetLabeled(area.Label) as Area_Allowed;
+        }
 
         /// <summary>Comparable values of the settings that can follow the default preset, or null if unsupported.</summary>
         internal virtual Dictionary<string, object> InheritableValues() => null;

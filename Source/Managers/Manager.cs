@@ -255,6 +255,29 @@ namespace BetterPawnControlForked
             MoveLinksToMap(LastMapManager.lastMapId, newMap.uniqueID);
         }
 
+        /// <summary>
+        /// Runs after vanilla has placed a landed gravship and rebuilt its areas. A landing on a map
+        /// that already exists raises no MapGenerated, so the transfer is tried here as well; its
+        /// guards make a second attempt a no-op.
+        /// </summary>
+        internal static void ProcessGravshipLanding(Map map)
+        {
+            if (map == null || activePolicies == null)
+            {
+                return;
+            }
+
+            ProcessNewMapTransition(map);
+
+            foreach (T link in links)
+            {
+                if (link != null && link.mapId == map.uniqueID)
+                {
+                    link.RemapAreaTo(map);
+                }
+            }
+        }
+
 		internal static bool FoodPolicyExists(FoodPolicy foodPolicy)
 		{
 			if (foodPolicy == null || Current.Game?.foodRestrictionDatabase == null)

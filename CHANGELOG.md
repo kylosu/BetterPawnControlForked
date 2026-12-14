@@ -6,6 +6,10 @@
 
 - On RimWorld 1.7 with [LFS] UI Rethemed - Core, the preset buttons, the preset menus, the Manage Policies window and the Rename window use that theme's look and colours. Manage Policies gets Core's title bar, headings and text. Each menu opens beside its button and marks the current choice. Without Core they look as before.
 
+### Fixed
+
+- Allowed areas in Schedule, Animals, Mechs and robot presets now survive a gravship flight. Before, presets lost their areas after landing. An area with no cells on the ship becomes unrestricted, as the game does for the pawn's current area. Presets that already lost their areas need them set again.
+
 ## 2.10.0 - 2026-12-02
 
 ### Added

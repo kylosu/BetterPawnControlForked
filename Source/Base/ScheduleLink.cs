@@ -43,6 +43,8 @@ namespace BetterPawnControlForked
 
         internal override Pawn LinkedPawn => colonist;
 
+        internal override void RemapAreaTo(Map map) => area = AreaOnMap(area, map);
+
         internal override Dictionary<string, object> InheritableValues()
         {
             return new Dictionary<string, object>
