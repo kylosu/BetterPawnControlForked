@@ -44,7 +44,7 @@ Record the RimWorld build, DLC set, mod versions, result, and relevant `Player.l
 - [ ] Replace original Better Pawn Control with the fork and verify automatic preset import.
 - [ ] Start a second colony without restarting RimWorld and confirm no state leakage.
 - [ ] Exercise guest departure, refugee completion, faction change, slave conversion, and slave purchase.
-- [ ] Create non-default policies in every tab, perform gravship takeoff and landing, and confirm active selections and emergency state survive.
+- [ ] Create non-default policies in every tab, perform gravship takeoff and landing, and confirm active selections and emergency state survive. (Schedule presets and their allowed areas: `bpc-gravship`, without the cutscenes. Other tabs and emergency state are not covered.)
 - [ ] Test two home maps plus a temporary encounter and confirm no unrelated state migration.
 - [ ] Remove an optional integration, save, restore it, and verify its presets return.
 - [x] Delete presets assigned to both emergency levels and confirm fallback to policy 0. (Work presets: `bpc-fixes` through the manager, `ui.delete-button` through Manage Policies' delete button.)
@@ -192,6 +192,22 @@ Still not covered by any batch: a save from 2.9.1 or earlier, [LFS] UI Rethemed 
 - [x] With WorkRoles, switch Work presets a few times and confirm WorkRoles' "manages priorities" notice does not name Better Pawn Control Forked. (`wr.notice-not-bpc`, after closing the notices the fixture triggers; not yet seen in the player's own game.)
 - [x] Save and reload with a Work preset where a pawn has no WorkRoles roles; switching to it still un-manages the pawn.
 - [ ] With [LFS] UI Rethemed - Work timed priorities, note that its 250-tick reapply overrides preset priorities for pawns with a timed schedule.
+
+## Gravship allowed areas (unreleased)
+
+Batch `bpc-gravship` needs Odyssey; `devtests.json` maps it to the `odyssey` mod set (Harmony, Core, Odyssey, BPC), and it is in `run-all`.
+
+```powershell
+python tools/bpc_test.py run bpc-gravship --seed 1
+```
+
+The ship is a 9x9 substructure with a grav engine and pilot console, no grav anchor, and one colonist aboard. Two allowed areas cover the ship and a third is off it; each of three Schedule presets holds one. The flight calls the game's own steps in order: `GenerateGravship`, `AbandonMap`, `TravelTo`, `ArriveNewMap` and `PlaceGravshipInMap` at the landing marker. It skips the controller's cutscenes, because they wait on screen captures and a camera pan that the runner never completes. Under the runner, the game froze in them with no error. So the launch ritual, the cutscenes and the landing-site confirmation are not exercised.
+
+- **2026-12-14, RimWorld 1.7.5037, working tree after `25c87e0`, run `20261214-163630-bpc-gravship-s1-4aa3ab30`:** 3 of 3 passed, plus the known gap below. The presets moved to the landing map and hold its areas of the same name. The preset whose area stayed behind is unrestricted, and each preset still applies the right area after a save and reload.
+- **Without the fix** (the `PlaceGravshipInMap` patch disabled), run `20261214-163705-bpc-gravship-s1-368f0c44`: `grav.schedule-areas` and `grav.after-reload` failed. The presets held the launch map's areas, and after the reload the default preset was unrestricted, which is the Workshop report's symptom.
+- **`grav.second-colony`** settles a second colony, gives it Schedule state, then flies the landed ship again. In both runs above it was a known gap: the presets stayed on the abandoned map, because BPC moved presets to a new map only when no other home had any. BPC now records the launch map when the gravship is generated and moves that map's presets at landing.
+- **2026-12-14, with the second-colony fix, run `20261214-164613-bpc-gravship-s1-86a04d97`:** 4 of 4 passed, with no startup errors naming BPC. After the second flight the colonist's 3 links were on the landing map, the Battle preset was still active, and the default and Battle presets held the landing map's ship areas. 26 of 26 core tests passed.
+- **Not covered:** landing at an existing colony that already has presets in use. That map keeps its own active preset, and the ship's links move onto it. A save and reload during the flight loses the recorded launch map, as it already loses `lastMapId`, so the presets don't move after such a reload.
 
 ## UI Rethemed - Core look (unreleased, RimWorld 1.7)
 

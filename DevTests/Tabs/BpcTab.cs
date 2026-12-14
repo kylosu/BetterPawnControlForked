@@ -36,6 +36,10 @@ internal sealed class BpcTab
 
     public List<Policy> Policies => (List<Policy>)policiesProp.GetValue(null);
     public Policy Active => (Policy)getActive.Invoke(null, null);
+    // The active preset on another map; reading it creates that map's state, as opening the tab there does.
+    public Policy ActiveOn(int mapId) =>
+        (Policy)(manager.BaseType.GetMethod("GetActivePolicy", Static, null, new[] { typeof(int) }, null)
+            ?? throw new InvalidOperationException(Name + ".GetActivePolicy(mapId) not found")).Invoke(null, new object[] { mapId });
     public static int Id(Policy policy) => policy == null ? -1 : (int)PolicyId.GetValue(policy);
     public Policy Find(int id) => Policies.FirstOrDefault(p => Id(p) == id);
 
