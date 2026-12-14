@@ -9,6 +9,7 @@
 ### Fixed
 
 - Allowed areas in Schedule, Animals, Mechs and robot presets now survive a gravship flight. Before, presets lost their areas after landing. An area with no cells on the ship becomes unrestricted, as the game does for the pawn's current area. Presets that already lost their areas need them set again.
+- Presets now follow a gravship to its landing site when you have another colony. Before, the colonists on the ship landed with no presets.
 
 ## 2.10.0 - 2026-12-02
 

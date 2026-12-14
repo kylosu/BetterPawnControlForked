@@ -237,6 +237,23 @@ namespace BetterPawnControlForked
             source.mapId = dstMapId;
 		}
 
+        // On a map that already has presets in use (landing at another colony), that map keeps its
+        // active preset; otherwise the ship's active preset comes along, as in MoveLinksToMap.
+        private static void MoveGravshipLinks(int srcMapId, int dstMapId)
+        {
+            if (!links.Any(link => link != null && link.mapId == dstMapId))
+            {
+                MoveLinksToMap(srcMapId, dstMapId);
+                return;
+            }
+
+            foreach (T link in links.Where(link => link != null && link.mapId == srcMapId))
+            {
+                link.mapId = dstMapId;
+            }
+            activePolicies.RemoveAll(selection => selection.mapId == srcMapId);
+        }
+
         internal static void ProcessNewMapTransition(Map newMap)
         {
             if (newMap == null || !newMap.IsPlayerHome || LastMapManager.lastMapId < 0)
@@ -267,7 +284,20 @@ namespace BetterPawnControlForked
                 return;
             }
 
-            ProcessNewMapTransition(map);
+            // ProcessNewMapTransition refuses while another home has BPC state, because a plain new
+            // map can't tell which colony it continues. A gravship can: its launch map was abandoned.
+            // With a grav anchor the launch map stays, and so do its presets.
+            int launchMapId = LastMapManager.gravshipLaunchMapId;
+            if (launchMapId >= 0 && launchMapId != map.uniqueID
+                && !Find.Maps.Any(other => other.uniqueID == launchMapId)
+                && activePolicies.Any(selection => selection.mapId == launchMapId))
+            {
+                MoveGravshipLinks(launchMapId, map.uniqueID);
+            }
+            else
+            {
+                ProcessNewMapTransition(map);
+            }
 
             foreach (T link in links)
             {

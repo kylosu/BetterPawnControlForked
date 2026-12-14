@@ -20,6 +20,20 @@ namespace BetterPawnControlForked.Patches
             MechManager.ProcessGravshipLanding(map);
             WeaponsManager.ProcessGravshipLanding(map);
             RobotManager.ProcessGravshipLanding(map);
+            LastMapManager.gravshipLaunchMapId = -1;
+        }
+    }
+
+    /// <summary>
+    /// Records the map a gravship takes off from, so its presets can follow the ship even when
+    /// another colony has BPC state.
+    /// </summary>
+    [HarmonyPatch(typeof(GravshipUtility), nameof(GravshipUtility.GenerateGravship))]
+    static class GravshipUtility_GenerateGravship
+    {
+        static void Prefix(Building_GravEngine engine)
+        {
+            LastMapManager.gravshipLaunchMapId = engine?.Map?.uniqueID ?? -1;
         }
     }
 }
