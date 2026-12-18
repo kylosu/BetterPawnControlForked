@@ -119,8 +119,14 @@ namespace BetterPawnControlForked {
  }
  public class Opening { __OPEN__ public static void Run() { Postfix(new MainTabWindow_Schedule()); } }
  public class Closing { __CLOSE__ public static void Run() { Postfix(new MainTabWindow_Schedule()); } }
+ // PresetLook.Menu draws the themed menu in the game; this double opens a plain float menu of the same picks.
+ public static class PresetLook {
+  public static void Menu(string title, List<string> labels, List<bool> lit, List<Action> picks) =>
+   Find.WindowStack.Add(new FloatMenu(picks.Select(pick => new FloatMenuOption(null, pick, MenuOptionPriority.Default, null, null, 0f, null)).ToList()));
+ }
+ public static class TranslateStub { public static string Translate(this string key, params object[] args) => key; }
  public class Selection { __SELECT__
-  static void AddFollowDefaultOption(List<FloatMenuOption> list, Policy active, Policy defaultPreset, Action reset) {}
+  __PRESETMENU__
   public static void Run(int id) {
   OpenSchedulePolicySelectMenu(ScheduleManager.links, ScheduleManager.roster);
   Find.WindowStack.Menu.Options[id].action();
@@ -174,6 +180,7 @@ $members = @{
     '__COPY__' = Get-ProductionMember 'Source/Managers/ScheduleManager.cs' 'internal static bool CopySchedule('
     '__PASTE__' = Get-ProductionMember 'Source/Managers/ScheduleManager.cs' 'internal static void PasteToActivePolicy('
     '__SELECT__' = Get-ProductionMember 'Source/Patches/PawnTable_PawnTableOnGUI.cs' 'private static void OpenSchedulePolicySelectMenu('
+    '__PRESETMENU__' = Get-ProductionMember 'Source/Patches/PawnTable_PawnTableOnGUI.cs' 'private static void OpenPresetMenu('
     '__SESSION__' = Get-ProductionMember 'Source/Helpers/PawnTableSession.cs' 'internal static class PawnTableSession'
 }
 foreach ($entry in $members.GetEnumerator()) { $code = $code.Replace($entry.Key, $entry.Value) }
