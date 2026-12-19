@@ -5,7 +5,7 @@
 From the repository root, run:
 
 ```powershell
-.\deploy.ps1 -Version 2.11.0 -Configuration Release
+.\deploy.ps1 -Version 2.11.1 -Configuration Release
 ```
 
 The command restores pinned dependencies, builds the RimWorld 1.6 assembly, runs the dependency-free xUnit suite and production-source regression scripts, parses all XML, checks English translation key uniqueness, verifies version agreement, stages only allowed package files, strips PDBs, and creates a deterministic ZIP in `artifacts/`. It requires the .NET 8 SDK and PowerShell 7.
@@ -14,7 +14,7 @@ Expected result:
 
 - Release build: zero warnings and zero errors
 - Core tests: all pass
-- Package: `artifacts/BetterPawnControlForked-2.11.0.zip`
+- Package: `artifacts/BetterPawnControlForked-2.11.1.zip`
 - ZIP roots: `About`, `Common`, `v1.6`, `v1.7`, and `LoadFolders.xml`
 - Assemblies: only `v1.6/Assemblies/BetterPawnControlForked.dll` and `v1.7/Mods/UIRethemedCore/Assemblies/BetterPawnControlForked.UIRethemed.dll`
 
