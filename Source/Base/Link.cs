@@ -41,8 +41,14 @@ namespace BetterPawnControlForked
         /// a preset later restores the old map's area, which is lost on save. Null when the area
         /// did not come along, as vanilla also leaves those pawns unrestricted.
         /// </summary>
-        protected static Area AreaOnMap(Area area, Map map)
+        protected Area AreaOnMap(Area area, Map map)
         {
+            if (area == null && lostAreaLabel != null)
+            {
+                Area named = map.areaManager.GetLabeled(lostAreaLabel);
+                lostAreaLabel = null;
+                return named is Area_Allowed || named is Area_Home ? named : null;
+            }
             if (area == null || area.Map == map)
             {
                 return area;
@@ -52,6 +58,29 @@ namespace BetterPawnControlForked
                 return map.areaManager.Home;
             }
             return map.areaManager.GetLabeled(area.Label) as Area_Allowed;
+        }
+
+        // The label of an area whose map was gone when the game was saved, or null.
+        private string lostAreaLabel;
+
+        /// <summary>
+        /// Saves an area reference. A gravship saved in flight leaves its abandoned launch map's areas
+        /// unresolvable, and every preset loaded unrestricted. Such an area is saved by label instead,
+        /// and the landing map's area of that name takes its place (<see cref="AreaOnMap"/>).
+        /// </summary>
+        protected void ExposeArea(ref Area area)
+        {
+            if (Scribe.mode == LoadSaveMode.Saving)
+            {
+                bool mapGone = area != null && !Find.Maps.Contains(area.Map);
+                Area saved = mapGone ? null : area;
+                string label = mapGone ? area.Label : area == null ? lostAreaLabel : null;
+                Scribe_References.Look(ref saved, "area");
+                Scribe_Values.Look(ref label, "areaOnLostMap");
+                return;
+            }
+            Scribe_References.Look(ref area, "area");
+            Scribe_Values.Look(ref lostAreaLabel, "areaOnLostMap");
         }
 
         /// <summary>Comparable values of the settings that can follow the default preset, or null if unsupported.</summary>
