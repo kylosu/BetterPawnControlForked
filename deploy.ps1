@@ -49,8 +49,8 @@ $uiRethemedProjectPath = Join-Path $repositoryRoot "Integrations\UIRethemedCore\
 $uiRethemedPaths = dotnet msbuild $uiRethemedProjectPath -getProperty:RimWorldPath -getProperty:WorkshopPath | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw "Could not read the UI Rethemed add-on's reference paths." }
 $uiRethemedReferences = @(
-    (Join-Path $uiRethemedPaths.Properties.RimWorldPath "Assembly-CSharp.dll"),
-    (Join-Path $uiRethemedPaths.Properties.WorkshopPath "3832843406\Versions\1.7\Assemblies\UIRethemedCore.dll")
+    [IO.Path]::Combine($uiRethemedPaths.Properties.RimWorldPath, "Assembly-CSharp.dll"),
+    [IO.Path]::Combine($uiRethemedPaths.Properties.WorkshopPath, "3832843406\Versions\1.7\Assemblies\UIRethemedCore.dll")
 )
 $missingReferences = @($uiRethemedReferences | Where-Object { -not (Test-Path -LiteralPath $_) })
 if ($missingReferences.Count -eq 0) {
