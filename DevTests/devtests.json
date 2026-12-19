@@ -11,6 +11,7 @@
   "modSets": {
     "default": ["brrainz.harmony", "ludeon.rimworld", "kylemhb.betterpawncontrolforked"],
     "odyssey": ["brrainz.harmony", "ludeon.rimworld", "ludeon.rimworld.odyssey", "kylemhb.betterpawncontrolforked"],
+    "perf": ["brrainz.harmony", "dubwise.dubsperformanceanalyzer.steam", "ludeon.rimworld", "kylemhb.betterpawncontrolforked"],
     "cbf": ["brrainz.harmony", "ludeon.rimworld", "ludeon.rimworld.odyssey", "evileyeguy.custombaseframework", "kylemhb.betterpawncontrolforked"],
     "core": ["brrainz.harmony", "ludeon.rimworld", "lazyfridaystudio.uirethemed.core", "kylemhb.betterpawncontrolforked"],
     "lfs": ["brrainz.harmony", "ludeon.rimworld", "lazyfridaystudio.uirethemed.core", "lazyfridaystudio.uirethemed.schedule", "lazyfridaystudio.uirethemed.animals", "lazyfridaystudio.uirethemed.work", "kylemhb.betterpawncontrolforked"],

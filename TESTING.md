@@ -234,6 +234,15 @@ RimWorld 1.7.5041 rev1065, seed 1. The previous installation (2.10.0) was backed
 - No run logged an error, and none had an unresolved reference after the fix.
 - **Not covered:** a save made in flight with no colony left (the runner can't load a game with no map, but the same save path runs), the launch ritual and cutscenes, `ArriveExistingMap`'s marker placement, a real grav anchor building, tabs other than Schedule, and CBF sites other than faction settlements.
 
+### 2.11.1 release check, 2026-12-19
+
+Release commit `37ed041`, built and installed from the working tree, RimWorld 1.7.5041 rev1065, seed 1.
+
+- `bpc-gravship` 4 of 4 and `bpc-gravship-trips` 4 of 4 with `odyssey` (runs `20261219-151429-bpc-gravship-s1-d191d777` and `20261219-151448-bpc-gravship-trips-s1-f36dae72`). With `cbf`, 4 of 4 and 5 of 5 (runs `20261219-151459-bpc-gravship-s1-bc0f6719` and `20261219-151517-bpc-gravship-trips-s1-04f2c51e`).
+- `run-all`: the first run, `20261219-151536-run-all-s1-5a26982f`, had 57 pass and 1 fail. `ui.drug-dropdown` failed because the dropdown did not open on the click. `bpc-ui` alone then passed twice (runs `20261219-151629` and `20261219-151646`), and a fresh `run-all`, `20261219-151711-run-all-s1-6f08d7bd`, passed 58 of 58. The CBF case is not applicable without `cbf`. The only logged errors are the two intentional ones: the harness diagnostic and `life.patch-isolation`'s forced patch failure. The cause of the one-off click failure was not found.
+- `perf` with the new `perf` mod set (Harmony, Dubs Performance Analyzer, Core, BPC): 0 ms/tick (run `20261219-151816-perf-s1-19e17170`). `release-check` passed, with a warning that BPC has no targeted `perf.*` cases.
+- `deploy.ps1 -Version 2.11.1 -Configuration Release`: 0 warnings, 26 core tests and the portable regressions passed. It produced `artifacts/BetterPawnControlForked-2.11.1.zip`, SHA-256 `e7901110d687868bf3d9eb4656215b11979b0d2bc004c9e465a15813af53f573`.
+
 ## UI Rethemed - Core look (unreleased, RimWorld 1.7)
 
 With [LFS] UI Rethemed - Core active, LoadFolders.xml loads `v1.7/Mods/UIRethemedCore`, and the preset row and menu on every tab, the Manage Policies window (title bar, headings, text, buttons and menus) and the Rename window draw with Core. `lfs.ready` checks that BPC bound the add-on (`bpcThemedLook`). `UiClick` presses the themed text and icon buttons and chooses from Core's `ChoiceMenu` as well as the vanilla ones. `lfs.screenshots` includes the open preset menu, `ui.delete-button` notes a screenshot of Manage Policies, and `ui.rename-window` renames a preset through the Rename window's OK button and notes a screenshot of it. Mod set `core` is Harmony, Core and BPC.
