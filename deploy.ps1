@@ -43,8 +43,23 @@ dotnet build $projectPath -c $Configuration --no-restore /p:UseSharedCompilation
 if ($LASTEXITCODE -ne 0) { throw "Release build failed." }
 
 # The [LFS] UI Rethemed - Core look, RimWorld 1.7 only; LoadFolders.xml loads it only while Core is active.
-dotnet build (Join-Path $repositoryRoot "Integrations\UIRethemedCore\BetterPawnControlForked.UIRethemed.csproj") -c $Configuration /p:UseSharedCompilation=false
-if ($LASTEXITCODE -ne 0) { throw "UI Rethemed add-on build failed." }
+# It compiles against a local RimWorld 1.7 install and Core's workshop DLL, which no NuGet package provides,
+# so a machine without them (CI) packages the committed add-on DLL instead of rebuilding it.
+$uiRethemedProjectPath = Join-Path $repositoryRoot "Integrations\UIRethemedCore\BetterPawnControlForked.UIRethemed.csproj"
+$uiRethemedPaths = dotnet msbuild $uiRethemedProjectPath -getProperty:RimWorldPath -getProperty:WorkshopPath | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "Could not read the UI Rethemed add-on's reference paths." }
+$uiRethemedReferences = @(
+    (Join-Path $uiRethemedPaths.Properties.RimWorldPath "Assembly-CSharp.dll"),
+    (Join-Path $uiRethemedPaths.Properties.WorkshopPath "3832843406\Versions\1.7\Assemblies\UIRethemedCore.dll")
+)
+$missingReferences = @($uiRethemedReferences | Where-Object { -not (Test-Path -LiteralPath $_) })
+if ($missingReferences.Count -eq 0) {
+    dotnet build $uiRethemedProjectPath -c $Configuration /p:UseSharedCompilation=false
+    if ($LASTEXITCODE -ne 0) { throw "UI Rethemed add-on build failed." }
+}
+else {
+    Write-Warning "Skipping the UI Rethemed add-on build; not found: $($missingReferences -join ', '). Packaging the committed DLL."
+}
 
 dotnet test $testProjectPath -c $Configuration --no-restore
 if ($LASTEXITCODE -ne 0) { throw "Automated tests failed." }
