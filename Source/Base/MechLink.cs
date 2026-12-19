@@ -36,6 +36,8 @@ namespace BetterPawnControlForked
             this.mapId = mapId;
         }
 
+        internal override Pawn PresetPawn => mech;
+
         internal override void RemapAreaTo(Map map) => area = AreaOnMap(area, map);
 
         public override string ToString()
@@ -58,7 +60,7 @@ namespace BetterPawnControlForked
             Scribe_References.Look<Pawn>(ref mech, "mech");
             Scribe_Values.Look<int>(ref controlGroupIndex, "controlGroupIndex", 0, true);
             Scribe_Defs.Look<MechWorkModeDef>(ref workmode, "workmode");
-            Scribe_References.Look<Area>(ref area, "area");
+            ExposeArea(ref area);
             Scribe_Values.Look<int>(ref mapId, "mapId", 0, true);
         }
     }

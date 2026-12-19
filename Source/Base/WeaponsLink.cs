@@ -27,6 +27,8 @@ namespace BetterPawnControlForked
             this.mapId = mapId;
         }
 
+        internal override Pawn PresetPawn => colonist;
+
         public override string ToString()
         {
             return 

@@ -5,7 +5,7 @@
 From the repository root, run:
 
 ```powershell
-.\deploy.ps1 -Version 2.11.0 -Configuration Release
+.\deploy.ps1 -Version 2.11.1 -Configuration Release
 ```
 
 The command restores pinned dependencies, builds the RimWorld 1.6 assembly, runs the dependency-free xUnit suite and production-source regression scripts, parses all XML, checks English translation key uniqueness, verifies version agreement, stages only allowed package files, strips PDBs, and creates a deterministic ZIP in `artifacts/`. It requires the .NET 8 SDK and PowerShell 7.
@@ -14,7 +14,7 @@ Expected result:
 
 - Release build: zero warnings and zero errors
 - Core tests: all pass
-- Package: `artifacts/BetterPawnControlForked-2.11.0.zip`
+- Package: `artifacts/BetterPawnControlForked-2.11.1.zip`
 - ZIP roots: `About`, `Common`, `v1.6`, `v1.7`, and `LoadFolders.xml`
 - Assemblies: only `v1.6/Assemblies/BetterPawnControlForked.dll` and `v1.7/Mods/UIRethemedCore/Assemblies/BetterPawnControlForked.UIRethemed.dll`
 
@@ -207,7 +207,32 @@ The ship is a 9x9 substructure with a grav engine and pilot console, no grav anc
 - **Without the fix** (the `PlaceGravshipInMap` patch disabled), run `20261214-163705-bpc-gravship-s1-368f0c44`: `grav.schedule-areas` and `grav.after-reload` failed. The presets held the launch map's areas, and after the reload the default preset was unrestricted, which is the Workshop report's symptom.
 - **`grav.second-colony`** settles a second colony, gives it Schedule state, then flies the landed ship again. In both runs above it was a known gap: the presets stayed on the abandoned map, because BPC moved presets to a new map only when no other home had any. BPC now records the launch map when the gravship is generated and moves that map's presets at landing.
 - **2026-12-14, with the second-colony fix, run `20261214-164613-bpc-gravship-s1-86a04d97`:** 4 of 4 passed, with no startup errors naming BPC. After the second flight the colonist's 3 links were on the landing map, the Battle preset was still active, and the default and Battle presets held the landing map's ship areas. 26 of 26 core tests passed.
-- **Not covered:** landing at an existing colony that already has presets in use. That map keeps its own active preset, and the ship's links move onto it. A save and reload during the flight loses the recorded launch map, as it already loses `lastMapId`, so the presets don't move after such a reload.
+- **Not covered then:** landing at an existing colony that already has presets in use, and a save made during the flight. `bpc-gravship-trips` below covers both.
+
+### Batch `bpc-gravship-trips` and Custom Base Framework, 2026-12-19
+
+Batch `bpc-gravship-trips` (mapped to `odyssey`, in `run-all`) checks the fix for the Workshop report that presets went back to the default's areas after several trips. Mod set `cbf` adds Custom Base Framework (Workshop 3813689040) to `odyssey`. CBF's prefix on `GravshipUtility.ArriveNewMap` generates the map of one of its settlements in long events before the ship lands.
+
+```powershell
+python tools/bpc_test.py run bpc-gravship bpc-gravship-trips --mods odyssey --seed 1
+python tools/bpc_test.py run bpc-gravship bpc-gravship-trips --mods cbf --seed 1
+```
+
+- **`grav.anchor`:** the launch map is kept, as `TakeoffEnded` does with a grav anchor (no anchor building; `Fly` skips `TakeoffEnded`). The colonist aboard has its 3 links on the landing map with that map's areas. The colonist left behind keeps its 3 links and areas on the launch map. Both maps keep Battle active.
+- **`grav.return`:** on the trip the default preset is changed to area B. Three older links holding the ground area are added for the traveller at home, as 2.11.0 left them. The ship flies back and is placed at the engine's old spot. The traveller has exactly one link per preset at home, holding the trip's values, and selecting each preset applies them. `ArriveExistingMap` and the marker placement aren't called.
+- **`grav.dedupe-load`:** a second, later default-preset link with another area is saved; after loading, one link is left and it is the first.
+- **`grav.reload-midflight`:** a second colony is settled, because the runner needs a map to save and load. The ship then takes off from the abandoned home map and the game is saved and reloaded in flight. The recorded launch map survives. After landing, each preset holds the landing map's area of the same name and Battle is active.
+- **`grav.cbf-site`** (`cbf` only): the ship flies to the nearest settlement that CBF generates (`WorldObjectComp_Plan.IsCBFHost`). Right after `ArriveNewMap` there is no map and CBF's long events are queued. Once they finish, the ship lands on CBF's map and the presets hold its areas as in `grav.reload-midflight`.
+
+RimWorld 1.7.5041 rev1065, seed 1. The previous installation (2.10.0) was backed up to `.scratch/devtests-2026-12-19/previous-runtime.zip`, and the working tree's runtime folders were installed.
+
+- **First run, fix branch `bdaf8aa`, run `20261219-145731-bpc-gravship-trips-s1-c360d917`:** `grav.reload-midflight` failed. Every Schedule link's area loaded as null, with five "Could not resolve reference to object with loadID Area_…" warnings, so the presets landed unrestricted. The links pointed at areas of the abandoned launch map, which a save doesn't hold. The other three cases passed.
+- **Fix:** `Link.ExposeArea` saves an area whose map is gone by its label (`areaOnLostMap`), and `AreaOnMap` uses the landing map's area of that name. It applies to Schedule, Animal, Mech and robot links.
+- **With the fix, mod set `odyssey`:** `bpc-gravship-trips` 4 of 4 (run `20261219-150044-bpc-gravship-trips-s1-70980a43`, CBF case not applicable) and `bpc-gravship` 4 of 4 (run `20261219-150109-bpc-gravship-s1-5f4e57e3`).
+- **With the fix, mod set `cbf`:** `bpc-gravship` 4 of 4 (run `20261219-150118-bpc-gravship-s1-73110468`) and `bpc-gravship-trips` 5 of 5 (run `20261219-150138-bpc-gravship-trips-s1-adcce751`). The CBF case landed at a `CBF_Base_Faction` settlement. Its 15 logged warnings are CBF's own messages about its building pieces during generation.
+- **Save regressions:** `bpc-work-schedule` 5 of 5, `bpc-inheritance` 12 of 12 and `bpc-real292` 5 of 5 (runs `20261219-150212`, `20261219-150226` and `20261219-150230`), and 26 of 26 core tests.
+- No run logged an error, and none had an unresolved reference after the fix.
+- **Not covered:** a save made in flight with no colony left (the runner can't load a game with no map, but the same save path runs), the launch ritual and cutscenes, `ArriveExistingMap`'s marker placement, a real grav anchor building, tabs other than Schedule, and CBF sites other than faction settlements.
 
 ## UI Rethemed - Core look (unreleased, RimWorld 1.7)
 

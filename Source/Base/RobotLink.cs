@@ -20,13 +20,15 @@ namespace BetterPawnControlForked
             this.mapId = mapId;
         }
 
+        internal override Pawn PresetPawn => robot;
+
         internal override void RemapAreaTo(Map map) => area = AreaOnMap(area, map);
 
         public void ExposeData()
         {
             Scribe_Values.Look<int>(ref zone, "zone", 0, true);
             Scribe_References.Look<Pawn>(ref robot, "robot");
-            Scribe_References.Look<Area>(ref area, "area");
+            ExposeArea(ref area);
             Scribe_Values.Look<int>(ref mapId, "mapId", 0, true);
         }
 

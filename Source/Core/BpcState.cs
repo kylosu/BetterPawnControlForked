@@ -76,7 +76,7 @@ namespace BetterPawnControlForked
         internal int alertLevel;
         internal List<AlertLevel> alertLevels = new List<AlertLevel>();
         internal int lastMapId = -1;
-        // The map the gravship in flight took off from, or -1. Like lastMapId it is not saved.
+        // The map the gravship in flight took off from, or -1. Saved, so a save made mid-flight still lands with its presets.
         internal int gravshipLaunchMapId = -1;
 
         internal FeatureState<T> Feature<T>() where T : Link

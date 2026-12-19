@@ -88,6 +88,7 @@ namespace BetterPawnControlForked
 
             Scribe_Values.Look(ref state.alertLevel, "ActiveLevel", 0, true);
             Scribe_Collections.Look(ref state.alertLevels, "AlertLevelsList", LookMode.Deep);
+            Scribe_Values.Look(ref state.gravshipLaunchMapId, "GravshipLaunchMapId", -1);
 
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
@@ -152,6 +153,7 @@ namespace BetterPawnControlForked
             }
 
             RemoveInvalidPawnLinks(report);
+            RemoveDuplicatePawnLinks(report);
             state.alertLevels = state.alertLevels ?? new List<AlertLevel>();
             dataVersion = CurrentDataVersion;
 
@@ -217,6 +219,28 @@ namespace BetterPawnControlForked
             removed += RemoveWhere(state.robot.links, link => link.robot == null);
             report.Repairs += removed;
             report.SkippedRecords += removed;
+        }
+
+        // A gravship landing back at a colony used to give a pawn two links for one preset
+        // on one map. Saving updated the first and applying a preset applied both, so the second,
+        // older one kept undoing the player's changes. Keep the first, which holds the latest edits.
+        private void RemoveDuplicatePawnLinks(MigrationReport report)
+        {
+            int removed = 0;
+            removed += RemoveDuplicates(state.assign.links);
+            removed += RemoveDuplicates(state.schedule.links);
+            removed += RemoveDuplicates(state.work.links);
+            removed += RemoveDuplicates(state.weapons.links);
+            removed += RemoveDuplicates(state.animal.links);
+            removed += RemoveDuplicates(state.mech.links);
+            removed += RemoveDuplicates(state.robot.links);
+            report.Repairs += removed;
+        }
+
+        private static int RemoveDuplicates<T>(List<T> links) where T : Link
+        {
+            var seen = new HashSet<(Pawn, int, int)>();
+            return RemoveWhere(links, link => link.PresetPawn != null && !seen.Add((link.PresetPawn, link.zone, link.mapId)));
         }
 
         private static int RemoveWhere<T>(List<T> items, System.Predicate<T> predicate)

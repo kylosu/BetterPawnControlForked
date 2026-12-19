@@ -84,7 +84,7 @@ namespace BetterPawnControlForked
         {
             Scribe_Values.Look<int>(ref zone, "zone", 0, true);
             Scribe_References.Look<Pawn>(ref colonist, "colonist");
-            Scribe_References.Look<Area>(ref area, "area");
+            ExposeArea(ref area);
 
             if (Scribe.mode == LoadSaveMode.Saving)
             {
