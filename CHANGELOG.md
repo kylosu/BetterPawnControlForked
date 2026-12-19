@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Presets no longer fall back to the default preset's values after a few gravship trips. Saving and loading while the ship is in flight kept the presets on the old map, and a ship returning to a colony it had visited left each pawn with two copies of a preset, the older of which undid your changes. Loading a save removes those older copies.
+- With a grav anchor, the colonists and animals on the ship now take their presets with them. Before, they arrived with none, and the other presets copied the default.
+- Presets now survive a gravship taking off from a quest site or other map that wasn't a colony.
+
 ## 2.11.0 - 2026-12-18
 
 ### Added

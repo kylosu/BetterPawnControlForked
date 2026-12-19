@@ -20,6 +20,8 @@ namespace BetterPawnControlForked
             this.mapId = mapId;
         }
 
+        internal override Pawn PresetPawn => robot;
+
         internal override void RemapAreaTo(Map map) => area = AreaOnMap(area, map);
 
         public void ExposeData()

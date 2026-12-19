@@ -237,21 +237,49 @@ namespace BetterPawnControlForked
             source.mapId = dstMapId;
 		}
 
-        // On a map that already has presets in use (landing at another colony), that map keeps its
-        // active preset; otherwise the ship's active preset comes along, as in MoveLinksToMap.
-        private static void MoveGravshipLinks(int srcMapId, int dstMapId)
+        /// <summary>
+        /// Moves the presets of the pawns that flew from the launch map to the landing map. When the
+        /// launch map was abandoned everything on it moves; with a grav anchor it stays, and only the
+        /// pawns now on the landing map take their presets along. A map that already has presets in use
+        /// (landing back at a colony) keeps its active preset; otherwise the ship's comes along.
+        /// </summary>
+        private static void MoveGravshipLinks(int srcMapId, Map map)
         {
-            if (!links.Any(link => link != null && link.mapId == dstMapId))
-            {
-                MoveLinksToMap(srcMapId, dstMapId);
-                return;
-            }
+            int dstMapId = map.uniqueID;
+            bool launchMapKept = Find.Maps.Any(other => other.uniqueID == srcMapId);
+            var travellers = new HashSet<Pawn>(links
+                .Where(link => link != null && link.mapId == srcMapId && link.PresetPawn?.MapHeld == map)
+                .Select(link => link.PresetPawn));
 
-            foreach (T link in links.Where(link => link != null && link.mapId == srcMapId))
+            // A traveller's links from an earlier stay here are older than the ones it flew with. Kept,
+            // they put the pawn in each preset twice, and applying a preset restores the older values.
+            links.RemoveAll(link => link != null && link.mapId == dstMapId && travellers.Contains(link.PresetPawn));
+            bool destinationHasPresets = links.Any(link => link != null && link.mapId == dstMapId);
+
+            foreach (T link in links.Where(link => link != null && link.mapId == srcMapId
+                && (!launchMapKept || travellers.Contains(link.PresetPawn))))
             {
                 link.mapId = dstMapId;
             }
-            activePolicies.RemoveAll(selection => selection.mapId == srcMapId);
+
+            MapActivePolicy launchSelection = activePolicies.Find(selection => selection.mapId == srcMapId);
+            if (launchSelection != null)
+            {
+                if (!destinationHasPresets)
+                {
+                    activePolicies.RemoveAll(selection => selection.mapId == dstMapId);
+                    activePolicies.Add(new MapActivePolicy(dstMapId, launchSelection.activePolicy));
+                }
+                else if (GetActivePolicy(dstMapId)?.id != launchSelection.activePolicy?.id)
+                {
+                    // The travellers still carry the launch map's preset; apply this map's preset to them.
+                    DirtyPolicy = true;
+                }
+            }
+            if (!launchMapKept)
+            {
+                activePolicies.RemoveAll(selection => selection.mapId == srcMapId);
+            }
         }
 
         internal static void ProcessNewMapTransition(Map newMap)
@@ -285,14 +313,11 @@ namespace BetterPawnControlForked
             }
 
             // ProcessNewMapTransition refuses while another home has BPC state, because a plain new
-            // map can't tell which colony it continues. A gravship can: its launch map was abandoned.
-            // With a grav anchor the launch map stays, and so do its presets.
+            // map can't tell which colony it continues. A gravship can: it knows its launch map.
             int launchMapId = LastMapManager.gravshipLaunchMapId;
-            if (launchMapId >= 0 && launchMapId != map.uniqueID
-                && !Find.Maps.Any(other => other.uniqueID == launchMapId)
-                && activePolicies.Any(selection => selection.mapId == launchMapId))
+            if (launchMapId >= 0 && launchMapId != map.uniqueID)
             {
-                MoveGravshipLinks(launchMapId, map.uniqueID);
+                MoveGravshipLinks(launchMapId, map);
             }
             else
             {

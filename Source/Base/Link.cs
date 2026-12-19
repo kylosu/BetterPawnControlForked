@@ -29,6 +29,9 @@ namespace BetterPawnControlForked
 
         internal virtual Pawn LinkedPawn => null;
 
+        /// <summary>The pawn this link holds settings for, in every tab; used to move a pawn's presets with a gravship.</summary>
+        internal virtual Pawn PresetPawn => LinkedPawn;
+
         /// <summary>Points a saved allowed area at the matching area on another map; no-op for links without one.</summary>
         internal virtual void RemapAreaTo(Map map) { }
 
