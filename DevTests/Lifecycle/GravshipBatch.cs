@@ -22,13 +22,13 @@ namespace BetterPawnControlForked.DevTests;
 // takeoff, arrival and landing calls without the cutscenes (see Fly).
 public class GravshipBatch : Batch
 {
-    private const string AreaA = "BPC ship A", AreaB = "BPC ship B", AreaGround = "BPC ground";
+    internal const string AreaA = "BPC ship A", AreaB = "BPC ship B", AreaGround = "BPC ground";
     private const string Battle = "BPC grav Battle", Ground = "BPC grav Ground";
-    private const int ShipSize = 9;
+    internal const int ShipSize = 9;
 
-    private static readonly FieldInfo ScheduleColonist = AccessTools.Field(typeof(ScheduleLink), "colonist");
-    private static readonly FieldInfo ScheduleArea = AccessTools.Field(typeof(ScheduleLink), "area");
-    private static readonly FieldInfo LinkMap = AccessTools.Field(typeof(Link), "mapId");
+    internal static readonly FieldInfo ScheduleColonist = AccessTools.Field(typeof(ScheduleLink), "colonist");
+    internal static readonly FieldInfo ScheduleArea = AccessTools.Field(typeof(ScheduleLink), "area");
+    internal static readonly FieldInfo LinkMap = AccessTools.Field(typeof(Link), "mapId");
     private static readonly FieldInfo ControllerMarker = AccessTools.Field(typeof(WorldComponent_GravshipController), "landingMarker");
 
     private static readonly Needs Odyssey = Needs.Packages("ludeon.rimworld.odyssey");
@@ -45,7 +45,7 @@ public class GravshipBatch : Batch
     };
 
     private static BpcTab schedule;
-    private static BpcTab Schedule => schedule ??= new BpcTab("ScheduleManager", typeof(ScheduleLink));
+    internal static BpcTab Schedule => schedule ??= new BpcTab("ScheduleManager", typeof(ScheduleLink));
 
     public override IEnumerable<Wait> Segment(int index, BatchContext ctx) => index == 0 ? Flight(ctx) : Reloaded(ctx);
 
@@ -188,7 +188,7 @@ public class GravshipBatch : Batch
     }
 
     // Substructure under the whole rect and an engine in its middle, as a player-built gravship.
-    private static Building_GravEngine BuildShip(Map map, CellRect ship)
+    internal static Building_GravEngine BuildShip(Map map, CellRect ship)
     {
         var substructure = DefDatabase<TerrainDef>.GetNamed("Substructure");
         foreach (var cell in ship)
@@ -206,7 +206,7 @@ public class GravshipBatch : Batch
         return engine;
     }
 
-    private static Area_Allowed MakeArea(Map map, string label, CellRect cells)
+    internal static Area_Allowed MakeArea(Map map, string label, CellRect cells)
     {
         if (!map.areaManager.TryMakeNewAllowed(out Area_Allowed area)) throw new SetupException("could not make allowed area " + label);
         area.RenamableLabel = label;
@@ -214,7 +214,7 @@ public class GravshipBatch : Batch
         return area;
     }
 
-    private static void Apply(Pawn p, Area area, bool sleepMorning)
+    internal static void Apply(Pawn p, Area area, bool sleepMorning)
     {
         p.playerSettings.AreaRestrictionInPawnCurrentMap = area;
         for (int hour = 0; hour < 24; hour++)
@@ -222,7 +222,7 @@ public class GravshipBatch : Batch
     }
 
     // A settleable land tile next to the given one, for a short flight.
-    private static PlanetTile LandingTile(PlanetTile from, PlanetTile? exclude = null)
+    internal static PlanetTile LandingTile(PlanetTile from, PlanetTile? exclude = null)
     {
         var near = new List<PlanetTile>();
         Find.WorldGrid.GetTileNeighbors(from, near);
@@ -244,46 +244,60 @@ public class GravshipBatch : Batch
     // those wait on screen captures and camera pans the runner never completes, and the game froze in them. In order:
     // GenerateGravship (takeoff), AbandonMap and TravelTo (TakeoffEnded), ArriveNewMap (arrival, which generates the landing map
     // and its marker), and PlaceGravshipInMap at the marker (the landing; BPC patches this call).
-    private static Map Fly(Building_GravEngine engine, PlanetTile target)
+    internal static Map Fly(Building_GravEngine engine, PlanetTile target)
+    {
+        var gravship = Launch(engine, target, abandon: true);
+        GravshipUtility.ArriveNewMap(gravship);
+        return Land(gravship, Find.Maps.FirstOrDefault(m => m.Tile == target));
+    }
+
+    // Takeoff as TakeoffEnded does it: without a grav anchor the launch map is abandoned, with one it stays.
+    internal static Gravship Launch(Building_GravEngine engine, PlanetTile target, bool abandon)
     {
         var from = engine.Map;
         PlanetTile fromTile = from.Tile;
         engine.launchInfo = new LaunchInfo();
         var gravship = GravshipUtility.GenerateGravship(engine);
-        GravshipUtility.AbandonMap(from);
+        if (abandon) GravshipUtility.AbandonMap(from);
+        else GravshipUtility.UpdateBillDestinations(from);
         GravshipUtility.TravelTo(gravship, fromTile, target);
-        GravshipUtility.ArriveNewMap(gravship);
-        var map = Find.Maps.FirstOrDefault(m => m.Tile == target);
+        return gravship;
+    }
+
+    // The landing at the map's marker, or at root when given (an existing map has no marker until the player places one).
+    internal static Map Land(Gravship gravship, Map map, IntVec3? root = null)
+    {
         if (map == null) return null;
         var marker = map.listerThings.ThingsOfDef(ThingDefOf.GravshipLandingMarker).FirstOrDefault();
-        var root = marker?.Position ?? map.Center;
+        var at = root ?? marker?.Position ?? map.Center;
         if (marker is { Spawned: true }) marker.Destroy();
         ControllerMarker.SetValue(Find.GravshipController, null);
-        GravshipPlacementUtility.PlaceGravshipInMap(gravship, root, map, out _);
+        GravshipPlacementUtility.PlaceGravshipInMap(gravship, at, map, out _);
+        if (gravship.Spawned) Find.WorldObjects.Remove(gravship);
         if (Current.Game.Gravship == gravship) Current.Game.Gravship = null;
         Current.Game.CurrentMap = map;
         return map;
     }
 
-    private static List<Link> LinksOf(Pawn p) =>
+    internal static List<Link> LinksOf(Pawn p) =>
         Schedule.Links.Cast<Link>().Where(l => l != null && ScheduleColonist.GetValue(l) == p).ToList();
 
-    private static string Live(Pawn p) => p.playerSettings.AreaRestrictionInPawnCurrentMap?.Label ?? "unrestricted";
+    internal static string Live(Pawn p) => p.playerSettings.AreaRestrictionInPawnCurrentMap?.Label ?? "unrestricted";
 
-    private static Area SavedArea(Pawn p, Policy policy, Map map) =>
+    internal static Area SavedArea(Pawn p, Policy policy, Map map) =>
         (Area)LinksOf(p).Where(l => BpcLink.Zone(l) == BpcTab.Id(policy) && (int)LinkMap.GetValue(l) == map.uniqueID)
             .Select(l => ScheduleArea.GetValue(l)).FirstOrDefault();
 
     // The saved area's name when it belongs to the given map; anything else reads as a mismatch.
-    private static string Saved(Pawn p, Policy policy, Map map)
+    internal static string Saved(Pawn p, Policy policy, Map map)
     {
         var area = SavedArea(p, policy, map);
         if (area == null) return "unrestricted";
         return area.Map == map ? area.Label : area.Label + " (other map)";
     }
 
-    private static string SavedText(Pawn p, Policy policy, Map map) => Describe(SavedArea(p, policy, map), map);
+    internal static string SavedText(Pawn p, Policy policy, Map map) => Describe(SavedArea(p, policy, map), map);
 
-    private static string Describe(Area area, Map map) =>
+    internal static string Describe(Area area, Map map) =>
         area == null ? "unrestricted" : $"{area.Label} on map {area.Map?.uniqueID.ToString() ?? "none"}{(area.Map == map ? "" : ", not the landing map")}";
 }
