@@ -74,6 +74,7 @@ namespace BetterPawnControlForked
                         if (p.playerSettings != null)
                         {
                             link.area = p.playerSettings.AreaRestrictionInPawnCurrentMap;
+                            link.AreaSaved(link.area);
                         }
                         if (p.timetable != null)
                         {
@@ -226,6 +227,7 @@ namespace BetterPawnControlForked
                         if (p.playerSettings != null)
                         {
                             l.area = p.playerSettings.AreaRestrictionInPawnCurrentMap;
+                            l.AreaSaved(l.area);
                         }
                     }
                 }

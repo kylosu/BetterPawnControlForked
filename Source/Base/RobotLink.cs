@@ -24,6 +24,8 @@ namespace BetterPawnControlForked
 
         internal override void RemapAreaTo(Map map) => area = AreaOnMap(area, map);
 
+        internal override Area SavedArea => area;
+
         public void ExposeData()
         {
             Scribe_Values.Look<int>(ref zone, "zone", 0, true);

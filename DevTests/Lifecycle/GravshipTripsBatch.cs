@@ -38,7 +38,7 @@ public class GravshipTripsBatch : Batch
     public override IReadOnlyList<PlannedCase> Plan { get; } = new[]
     {
         new PlannedCase("grav.anchor", Levels.Mechanical, "with the launch map kept, the colonist aboard takes its presets along and the one left behind keeps its own", Odyssey),
-        new PlannedCase("grav.return", Levels.Mechanical, "flying back to the colony replaces the traveller's older links: one per preset, holding the trip's values", Odyssey),
+        new PlannedCase("grav.return", Levels.Mechanical, "flying back to the colony replaces the traveller's older links: one per preset, holding the trip's values, and an area left behind comes back", Odyssey),
         new PlannedCase("grav.dedupe-load", Levels.Mechanical, "a save with two links for one pawn, preset and map keeps the first after loading", Odyssey),
         new PlannedCase("grav.reload-midflight", Levels.Mechanical, "a save made in flight after the launch map was abandoned lands with the presets and their areas", Odyssey),
         new PlannedCase("grav.cbf-site", Levels.Mechanical, "landing at a Custom Base Framework settlement, whose map CBF generates first, keeps the presets and their areas", OdysseyCbf),
@@ -146,13 +146,13 @@ public class GravshipTripsBatch : Batch
             $"{traveller.LabelShort} has one link per preset, all at home ({Text(links)})");
         c.Step(Saved(traveller, preset0, home) == AreaB, $"the default preset holds the trip's {AreaB}, not the older {AreaGround} ({SavedText(traveller, preset0, home)})");
         c.Step(Saved(traveller, battle, home) == AreaB, $"'{Battle}' holds {AreaB} ({SavedText(traveller, battle, home)})");
-        c.Step(Saved(traveller, groundPreset, home) == "unrestricted", $"'{Ground}' holds the trip's value, unrestricted ({SavedText(traveller, groundPreset, home)})");
+        c.Step(Saved(traveller, groundPreset, home) == AreaGround, $"'{Ground}', whose area stayed behind, holds {AreaGround} again ({SavedText(traveller, groundPreset, home)})");
         CheckLinks(c, stayer, home, "the colonist who stayed");
         c.Step(BpcTab.Id(Schedule.ActiveOn(home.uniqueID)) == BpcTab.Id(battle), $"the home map keeps '{Battle}' active ({Schedule.ActiveOn(home.uniqueID)?.label})");
         Schedule.Select(one, preset0);
         c.Step(Live(traveller) == AreaB, $"selecting the default preset applies {AreaB} ({Live(traveller)})");
         Schedule.Select(one, groundPreset);
-        c.Step(Live(traveller) == "unrestricted", $"selecting '{Ground}' leaves {traveller.LabelShort} unrestricted ({Live(traveller)})");
+        c.Step(Live(traveller) == AreaGround, $"selecting '{Ground}' applies {AreaGround} ({Live(traveller)})");
         Schedule.Select(one, battle);
         c.Step(Live(traveller) == AreaB, $"selecting '{Battle}' applies {AreaB} ({Live(traveller)})");
         c.Conclude();

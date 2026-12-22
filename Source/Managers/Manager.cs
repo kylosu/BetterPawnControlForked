@@ -324,11 +324,25 @@ namespace BetterPawnControlForked
                 ProcessNewMapTransition(map);
             }
 
+            int activeId = GetActivePolicy(map.uniqueID)?.id ?? -1;
             foreach (T link in links)
             {
-                if (link != null && link.mapId == map.uniqueID)
+                if (link == null || link.mapId != map.uniqueID)
                 {
-                    link.RemapAreaTo(map);
+                    continue;
+                }
+                link.RemapAreaTo(map);
+
+                // An area the ship could not carry, found again here by name (flying back to a
+                // colony). The game left the pawn unrestricted, and the preset menu would save that
+                // over the restored area, so the active preset's area is applied now.
+                if (link.TakeAreaFoundByName() && link.zone == activeId)
+                {
+                    Pawn pawn = link.PresetPawn;
+                    if (pawn?.playerSettings != null && pawn.MapHeld == map)
+                    {
+                        pawn.playerSettings.AreaRestrictionInPawnCurrentMap = link.SavedArea;
+                    }
                 }
             }
         }
