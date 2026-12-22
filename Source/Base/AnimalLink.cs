@@ -35,6 +35,8 @@ namespace BetterPawnControlForked
 
         internal override void RemapAreaTo(Map map) => area = AreaOnMap(area, map);
 
+        internal override Area SavedArea => area;
+
         public override string ToString()
         {
             return 

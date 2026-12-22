@@ -25,6 +25,7 @@ namespace BetterPawnControlForked
                 this.schedule = new List<TimeAssignmentDef>(link.schedule);
             }
             this.mapId = link.mapId;
+            this.lostAreaLabel = link.lostAreaLabel;
             CopyInheritanceFrom(link);
         }
 
@@ -45,11 +46,13 @@ namespace BetterPawnControlForked
 
         internal override void RemapAreaTo(Map map) => area = AreaOnMap(area, map);
 
+        internal override Area SavedArea => area;
+
         internal override Dictionary<string, object> InheritableValues()
         {
             return new Dictionary<string, object>
             {
-                { "area", area },
+                { "area", AreaValue(area) },
                 { "schedule", schedule == null ? null : string.Join(",", GetScheduleDefNames(schedule)) },
             };
         }
@@ -63,7 +66,7 @@ namespace BetterPawnControlForked
 
             switch (key)
             {
-                case "area": area = other.area; break;
+                case "area": area = other.area; lostAreaLabel = other.lostAreaLabel; break;
                 case "schedule": schedule = other.schedule != null ? new List<TimeAssignmentDef>(other.schedule) : null; break;
             }
         }

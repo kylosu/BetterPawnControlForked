@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- With two colonies, presets no longer copy the default preset's area after gravship trips. When a ship left an area behind, every preset that used such an area was treated as matching the default, so changing the default changed them too.
+- A preset whose area stayed behind on a gravship trip gets that area back when the ship returns to the colony. Before, it stayed unrestricted.
+
 ## 2.11.1 - 2026-12-19
 
 ### Fixed

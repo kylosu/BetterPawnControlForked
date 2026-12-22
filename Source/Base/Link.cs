@@ -35,21 +35,36 @@ namespace BetterPawnControlForked
         /// <summary>Points a saved allowed area at the matching area on another map; no-op for links without one.</summary>
         internal virtual void RemapAreaTo(Map map) { }
 
+        /// <summary>The saved allowed area, for links that hold one.</summary>
+        internal virtual Area SavedArea => null;
+
         /// <summary>
         /// A gravship landing builds new area objects on the landing map, matched by label
         /// (GravshipPlacementUtility.CopyAreasIntoMap). Saved presets must follow them, or applying
         /// a preset later restores the old map's area, which is lost on save. Null when the area
-        /// did not come along, as vanilla also leaves those pawns unrestricted.
+        /// did not come along, as vanilla also leaves those pawns unrestricted; the link then keeps
+        /// the area's name and finds it again on a map that has it, such as the colony the ship
+        /// flies back to.
         /// </summary>
         protected Area AreaOnMap(Area area, Map map)
         {
-            if (area == null && lostAreaLabel != null)
+            if (area == null)
             {
+                if (lostAreaLabel == null)
+                {
+                    return null;
+                }
                 Area named = map.areaManager.GetLabeled(lostAreaLabel);
+                if (!(named is Area_Allowed) && !(named is Area_Home))
+                {
+                    return null;
+                }
                 lostAreaLabel = null;
-                return named is Area_Allowed || named is Area_Home ? named : null;
+                areaFoundByName = true;
+                return named;
             }
-            if (area == null || area.Map == map)
+            lostAreaLabel = null;
+            if (area.Map == map)
             {
                 return area;
             }
@@ -57,11 +72,43 @@ namespace BetterPawnControlForked
             {
                 return map.areaManager.Home;
             }
-            return map.areaManager.GetLabeled(area.Label) as Area_Allowed;
+            Area found = map.areaManager.GetLabeled(area.Label) as Area_Allowed;
+            if (found == null)
+            {
+                lostAreaLabel = area.Label;
+            }
+            return found;
         }
 
-        // The label of an area whose map was gone when the game was saved, or null.
-        private string lostAreaLabel;
+        // The name of an area this link held that the pawn's current map lacks (left behind by a
+        // gravship, or on a map that was gone when the game was saved), or null.
+        internal string lostAreaLabel;
+
+        // Set when a landing found a lost area again by its name; see TakeAreaFoundByName.
+        private bool areaFoundByName;
+
+        /// <summary>True once after a landing found this link's lost area again by name.</summary>
+        internal bool TakeAreaFoundByName()
+        {
+            bool found = areaFoundByName;
+            areaFoundByName = false;
+            return found;
+        }
+
+        /// <summary>
+        /// The area as compared with the default preset's. A lost area compares as its name, so two
+        /// presets whose different areas were both left behind don't start following the default.
+        /// </summary>
+        protected object AreaValue(Area area) => area ?? (lostAreaLabel == null ? null : (object)("lost:" + lostAreaLabel));
+
+        /// <summary>A live area was saved into the link; a real area replaces any lost one.</summary>
+        internal void AreaSaved(Area area)
+        {
+            if (area != null)
+            {
+                lostAreaLabel = null;
+            }
+        }
 
         /// <summary>
         /// Saves an area reference. A gravship saved in flight leaves its abandoned launch map's areas
