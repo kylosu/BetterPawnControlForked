@@ -219,7 +219,7 @@ python tools/bpc_test.py run bpc-gravship bpc-gravship-trips --mods cbf --seed 1
 ```
 
 - **`grav.anchor`:** the launch map is kept, as `TakeoffEnded` does with a grav anchor (no anchor building; `Fly` skips `TakeoffEnded`). The colonist aboard has its 3 links on the landing map with that map's areas. The colonist left behind keeps its 3 links and areas on the launch map. Both maps keep Battle active.
-- **`grav.return`:** on the trip the default preset is changed to area B. Three older links holding the ground area are added for the traveller at home, as 2.11.0 left them. The ship flies back and is placed at the engine's old spot. The traveller has exactly one link per preset at home, holding the trip's values, and selecting each preset applies them. `ArriveExistingMap` and the marker placement aren't called.
+- **`grav.return`:** on the trip the default preset is changed to area B. Three older links holding the ground area are added for the traveller at home, as 2.11.0 left them. The ship flies back and is placed at the engine's old spot. The traveller has exactly one link per preset at home, holding the trip's values, and selecting each preset applies them. Since the two-map fix below, the Ground preset, whose area stayed behind, holds the ground area again. `ArriveExistingMap` and the marker placement aren't called.
 - **`grav.dedupe-load`:** a second, later default-preset link with another area is saved; after loading, one link is left and it is the first.
 - **`grav.reload-midflight`:** a second colony is settled, because the runner needs a map to save and load. The ship then takes off from the abandoned home map and the game is saved and reloaded in flight. The recorded launch map survives. After landing, each preset holds the landing map's area of the same name and Battle is active.
 - **`grav.cbf-site`** (`cbf` only): the ship flies to the nearest settlement that CBF generates (`WorldObjectComp_Plan.IsCBFHost`). Right after `ArriveNewMap` there is no map and CBF's long events are queued. Once they finish, the ship lands on CBF's map and the presets hold its areas as in `grav.reload-midflight`.
@@ -233,6 +233,25 @@ RimWorld 1.7.5041 rev1065, seed 1. The previous installation (2.10.0) was backed
 - **Save regressions:** `bpc-work-schedule` 5 of 5, `bpc-inheritance` 12 of 12 and `bpc-real292` 5 of 5 (runs `20261219-150212`, `20261219-150226` and `20261219-150230`), and 26 of 26 core tests.
 - No run logged an error, and none had an unresolved reference after the fix.
 - **Not covered:** a save made in flight with no colony left (the runner can't load a game with no map, but the same save path runs), the launch ritual and cutscenes, `ArriveExistingMap`'s marker placement, a real grav anchor building, tabs other than Schedule, and CBF sites other than faction settlements.
+
+### Batch `bpc-gravship-twomaps`, 2026-12-22
+
+A player reported on 2.11.1 that Schedule presets still went back to the default's areas after gravship trips with two maps (the colony kept, as with a grav anchor). Batch `bpc-gravship-twomaps` (mapped to `odyssey`, in `run-all`) flies two travellers out and back twice while a third colonist stays home. Areas: base (ship and ground), ship (ship only), field and hospital (ground only). Traveller 1 has default field, Work hospital and Night ship; traveller 2 has default base, Work field and Night ship. On each trip the player switches presets and edits traveller 1's default. A save and reload happens on the new tile. After each step the case notes every Schedule link (area, lost area name, inherited keys), and at home it asserts each preset's area by name.
+
+```powershell
+python tools/bpc_test.py run bpc-gravship-twomaps --mods odyssey --seed 1
+python tools/bpc_test.py run bpc-gravship bpc-gravship-trips bpc-gravship-twomaps --mods cbf --seed 1
+```
+
+RimWorld 1.7.5041 rev1065, seed 1.
+
+- **Reproduced on 2.11.1 code, run `20261222-104609-bpc-gravship-twomaps-s1-7c1b20ef`:** 0 of 2. On landing, every link whose area had no ship cells became null: traveller 1's default and Work, traveller 2's Work. They stayed null back home, although home still had those areas. With two null areas, the next save marked traveller 1's Work as inheriting the area from the default (`inh:area`), so each later default edit (base on the new tile, field at home) was copied into Work. Work ended equal to the default. The colonist who stayed was unaffected.
+- **Cause:** a lost area was stored as null, and default-preset inheritance compares values with `Equals`, so two different lost areas looked the same. Nothing remembered which area was lost, so it could not come back.
+- **Fix:** `Link.AreaOnMap` keeps a lost area's name (`lostAreaLabel`, saved as `areaOnLostMap`) and finds it again on a map that has it. A lost area compares as its name in `InheritableValues`, so it no longer matches the default. The Schedule tab clears the name only when it saves a real area. When a landing finds an area again for the active preset, `ProcessGravshipLanding` applies it to the pawn, so opening the preset menu doesn't save "unrestricted" over it.
+- **With the fix:** `bpc-gravship-twomaps` 2 of 2 with `odyssey` (runs `20261222-104751-bpc-gravship-twomaps-s1-ef60af1a` and `20261222-105213-bpc-gravship-twomaps-s1-3eec633b`) and with `cbf` (run `20261222-105247-bpc-gravship-twomaps-s1-e78f2bc5`). `bpc-gravship` 4 of 4 with `odyssey` and `cbf` (runs `20261222-105030-bpc-gravship-s1-86d500d2` and `20261222-105103-bpc-gravship-s1-1b968173`). `bpc-gravship-trips` 4 of 4 with `odyssey` (CBF case not applicable) and 5 of 5 with `cbf` (runs `20261222-105154-bpc-gravship-trips-s1-e4fb9780` and `20261222-105223-bpc-gravship-trips-s1-c51c6b6a`). `run-all` 60 of 60 (run `20261222-105300-run-all-s1-817a7ea9`), and 26 of 26 core tests.
+- **Test changes:** `grav.return` now expects the Ground preset to hold the ground area again at home. In `twomaps.trip2` the travellers are moved back onto the ship before launch, because their restored ground-only areas send them off it.
+- **Logged error:** `twomaps.trip1` logs "started 10 jobs in one tick" from `JobGiver_SeekAllowedArea`. The test switches presets for the same pawns several times in one frame, and each switch restarts the job of a pawn outside its area. A player can't do that within one tick.
+- **Not covered:** Animals, Mechs and robot tabs (same `Link` code), and a real grav anchor building.
 
 ### 2.11.1 release check, 2026-12-19
 
